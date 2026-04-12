@@ -1,0 +1,225 @@
+// src/services/authService.js
+import api from '@/services/apiLogin';
+
+class AuthService {
+  // Verificar si el empleado tiene acceso al módulo seleccionado
+  async verificarAcceso(cedula, dgco_id) {
+    try {
+    //   console.log('🔍 Verificando acceso:', { cedula, dgco_id })
+      
+      const response = await api.post('/api/login/auth/verificar-acceso', {
+        cedula,
+        dgco_id
+      })
+      
+    //   console.log('✅ Respuesta verificación:', response.data)
+      return response.data
+    } catch (error) {
+    //   console.error('❌ Error verificando acceso:', error)
+      if (error.response) {
+        throw new Error(error.response.data.detail || 'Error en la verificación')
+      } else if (error.request) {
+        throw new Error('No se pudo conectar con el servidor')
+      } else {
+        throw error
+      }
+    }
+  }
+
+  // Solicitar código de verificación
+  async solicitarCodigo(cedula, dgco_id) {
+    try {
+    //   console.log('🔐 Solicitando código:', { cedula, dgco_id })
+      
+      const response = await api.post('/api/login/auth/solicitar-codigo', {
+        cedula,
+        dgco_id  // Incluimos dgco_id para filtrar en la consulta
+      })
+      
+    //   console.log('✅ Respuesta código:', response.data)
+      return response.data
+    } catch (error) {
+    //   console.error('❌ Error solicitando código:', error)
+      throw error
+    }
+  }
+
+  // Verificar código
+  async verificarCodigo(cedula, codigo, dgco_id) {
+    try {
+    //   console.log('🔑 Verificando código:', { cedula, codigo, dgco_id })
+      
+      const response = await api.post('/api/login/auth/verificar-codigo', {
+        cedula,
+        codigo,
+        dgco_id
+      })
+      
+    //   console.log('✅ Respuesta verificación código:', response.data)
+      
+      if (response.data.success) {
+        localStorage.setItem('user', JSON.stringify(response.data.user))
+        localStorage.setItem('token', response.data.token)
+        localStorage.setItem('dgco_id', dgco_id)
+        return response.data
+      }
+      return response.data
+    } catch (error) {
+    //   console.error('❌ Error verificando código:', error)
+      throw error
+    }
+  }
+
+  // Cerrar sesión
+  async logout() {
+    const token = localStorage.getItem('token')
+    const user = JSON.parse(localStorage.getItem('user') || '{}')
+    
+    if (token) {
+      try {
+        await api.post('/api/login/auth/logout', {
+          token_sesion: token,
+          empl_id: user.empl_id
+        })
+      } catch (error) {
+        // console.error('Error en logout:', error)
+      }
+    }
+    
+    localStorage.removeItem('user')
+    localStorage.removeItem('token')
+    localStorage.removeItem('dgco_id')
+  }
+
+  getCurrentUser() {
+    return JSON.parse(localStorage.getItem('user') || 'null')
+  }
+
+  getToken() {
+    return localStorage.getItem('token')
+  }
+
+  isAuthenticated() {
+    return !!this.getToken()
+  }
+
+  // Verificar si el usuario tiene TOTP configurado
+  async verificarTOTPStatus(cedula) {
+    try {
+      // Este endpoint necesitas crearlo en el backend
+      const response = await api.get(`/api/login/auth/totp/status/${cedula}`)
+      return response.data
+    } catch (error) {
+    //   console.error('Error verificando TOTP status:', error)
+      return { configurado: false }
+    }
+  }
+
+  // Iniciar configuración TOTP
+  async iniciarConfiguracionTOTP(cedula) {
+    try {
+      const response = await api.post('/api/login/auth/totp/iniciar-configuracion', {
+        cedula
+      })
+      return response.data
+    } catch (error) {
+    //   console.error('Error iniciando TOTP:', error)
+      throw error
+    }
+  }
+
+  // Confirmar configuración TOTP
+  async confirmarConfiguracionTOTP(cedula, codigo) {
+    try {
+      const response = await api.post('/api/login/auth/totp/confirmar-configuracion', {
+        cedula,
+        codigo
+      })
+      return response.data
+    } catch (error) {
+    //   console.error('Error confirmando TOTP:', error)
+      throw error
+    }
+  }
+
+
+// async verificarTOTP(cedula, codigo, dgco_id = null) {
+//   try {
+//     // console.log('🔐 Verificando TOTP:', { cedula, codigo, dgco_id })
+    
+//     const payload = { cedula, codigo }
+//     if (dgco_id) payload.dgco_id = dgco_id
+    
+//     const response = await api.post('/api/login/auth/totp/verificar', payload)
+    
+//     // console.log('✅ Respuesta TOTP:', response.data)
+    
+//     if (response.data.success) {
+//       // Guardar en localStorage
+//       localStorage.setItem('user', JSON.stringify(response.data.user))
+//       localStorage.setItem('token', response.data.token)
+//       localStorage.setItem('empl_id', response.data.user.empl_id)
+      
+//       // Establecer expiración (24 horas)
+//       const expiration = Date.now() + 24 * 60 * 60 * 1000
+//       localStorage.setItem('token_expiration', expiration)
+      
+//       if (dgco_id) {
+//         localStorage.setItem('dgco_id', dgco_id)
+//       }
+//     }
+    
+//     return response  // Devolver el objeto completo de axios
+//   } catch (error) {
+//     // console.error('❌ Error verificando TOTP:', error)
+//     throw error
+//   }
+// }
+
+async verificarTOTP(cedula, codigo, dgco_id = null) {
+    try {
+      // console.log('🔐 Verificando TOTP:', { cedula, codigo, dgco_id })
+      
+      const payload = { cedula, codigo }
+      if (dgco_id) payload.dgco_id = dgco_id
+      
+      const response = await api.post('/api/login/auth/totp/verificar', payload)
+      
+      // console.log('✅ Respuesta TOTP:', response.data)
+      
+      if (response.data.success) {
+        const userData = response.data.user
+        
+        // ✅ Guardar con keys consistentes (user_token en lugar de token)
+        localStorage.setItem('user', JSON.stringify(userData))
+        localStorage.setItem('user_token', response.data.token)  // ← Cambiado de 'token' a 'user_token'
+        localStorage.setItem('empl_id', userData.empl_id)
+        
+        // Establecer expiración (24 horas)
+        const expiration = Date.now() + 24 * 60 * 60 * 1000
+        localStorage.setItem('token_expiration', expiration)
+        
+        // ✅ También guardar con key 'token' por compatibilidad con código antiguo
+        localStorage.setItem('token', response.data.token)
+        
+        if (dgco_id) {
+          localStorage.setItem('dgco_id', dgco_id)
+        }
+        
+        // console.log('✅ Token guardado en localStorage')
+      }
+      
+      return response
+    } catch (error) {
+      console.error('❌ Error verificando TOTP:', error)
+      throw error
+    }
+  }
+
+
+
+}
+
+export default new AuthService()
+
+

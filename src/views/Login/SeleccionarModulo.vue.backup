@@ -1,0 +1,284 @@
+<!-- src/views/Login/SeleccionarModulo.vue -->
+<template>
+  <div class="flex flex-col items-center justify-center min-h-screen bg-gray-100 p-4">
+    <div class="bg-white p-6 rounded-lg shadow-lg w-full max-w-md">
+      <!-- INFORMACIÓN DEL USUARIO -->
+      <div class="mb-6 text-center">
+        <h6 class="border-b text-indigo-600 pb-2">
+          Bienvenido, <strong>{{ nombreCompleto }}</strong>
+        </h6>
+        <p class="text-sm text-gray-600 mt-2">
+          {{ departamento }} • <span class="font-semibold">{{ rolDisplay }}</span>
+        </p>
+        
+        <!-- Badge de permisos especiales -->
+        <div v-if="infoUsuario.partida === 'SI'" class="mt-2">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+            ✅ Permiso especial (Partida: SI)
+          </span>
+        </div>
+      </div>
+
+      <!-- SELECCIÓN DE MÓDULO -->
+      <h2 class="py-2 text-md font-bold mb-4 text-center border-b border-gray-300">
+        Selecciona un Módulo
+      </h2>
+      
+      <div v-if="modulosDisponibles.length > 0" class="grid grid-cols-1 gap-3">
+        <div v-for="modulo in modulosDisponibles" :key="modulo.id">
+          <button
+            @click="seleccionarModulo(modulo)"
+            class="w-full p-4 text-left border rounded-lg transition-colors duration-200"
+            :class="[
+              modulo.color || 'bg-slate-50 hover:bg-blue-600 hover:text-white',
+              moduloSeleccionado?.id === modulo.id ? 'border-blue-500 border-2' : 'border-gray-300'
+            ]"
+          >
+            <div class="flex justify-between items-center">
+              <span class="font-bold">{{ modulo.nombre }}</span>
+              <span v-if="modulo.badge" class="text-xs px-2 py-1 rounded-full" :class="modulo.badgeClass">
+                {{ modulo.badge }}
+              </span>
+            </div>
+            <small class="text-gray-500 text-xs mt-1 block">{{ modulo.descripcion }}</small>
+          </button>
+        </div>
+      </div>
+
+      <!-- MENSAJE SI NO HAY MÓDULOS -->
+      <div v-else class="text-center p-4 bg-yellow-50 rounded-lg">
+        <p class="text-yellow-700 text-sm">
+          No tienes módulos asignados. Contacta al administrador.
+        </p>
+      </div>
+
+      <!-- INFORMACIÓN ADICIONAL -->
+      <div class="mt-4 p-3 bg-blue-50 rounded-lg">
+        <p class="text-blue-700 text-xs text-center">
+          💡 <strong>Rol:</strong> {{ tipoUsuario }}<br>
+          <span class="text-blue-600">Tienes acceso a {{ modulosDisponibles.length }} módulo(s)</span>
+        </p>
+      </div>
+    </div>
+
+    <!-- BOTÓN CERRAR SESIÓN -->
+    <button 
+      @click="logout" 
+      class="mt-6 px-6 py-2 text-sm text-red-600 hover:text-red-800 cursor-pointer border border-red-200 rounded-lg hover:bg-red-50 transition-colors duration-200"
+    >
+      Cerrar Sesión
+    </button>
+  </div>
+</template>
+
+<script>
+import Swal from 'sweetalert2'
+import { useToast } from 'vue-toastification'
+
+export default {
+  data() {
+    return {
+      infoUsuario: {},
+      moduloSeleccionado: null,
+      toast: null,
+      
+      // Módulos disponibles según reglas
+      MODULOS_CONFIG: {
+        SISTEMA: {
+          id: 'sistema',
+          nombre: 'Sistema',
+          descripcion: 'Gestión de reportes personales',
+          color: 'bg-slate-50 hover:bg-blue-600 hover:text-white',
+          ruta: '/sistema'
+        },
+        TALENTO_HOD: {
+          id: 'talento-hod',
+          nombre: 'Talento Humano (Departamento)',
+          descripcion: 'Gestión de personal del departamento',
+          color: 'bg-indigo-50 hover:bg-indigo-600 hover:text-white',
+          ruta: '/talento-humano',
+          badge: 'HOD',
+          badgeClass: 'bg-indigo-100 text-indigo-800'
+        },
+        TALENTO_ADMIN: {
+          id: 'talento-admin',
+          nombre: 'Talento Humano (Administrador)',
+          descripcion: 'Gestión completa de talento humano',
+          color: 'bg-purple-50 hover:bg-purple-600 hover:text-white',
+          ruta: '/talento-humano',
+          badge: 'ADMIN',
+          badgeClass: 'bg-purple-100 text-purple-800'
+        }
+      }
+    };
+  },
+
+  computed: {
+    // Nombre completo del usuario
+    nombreCompleto() {
+      return `${this.infoUsuario.nombre || ''} ${this.infoUsuario.apellido || ''}`.trim() || 'Usuario';
+    },
+    
+    // Departamento
+    departamento() {
+      return this.infoUsuario.departamento || 'Sin departamento';
+    },
+    
+    // Display del rol
+    rolDisplay() {
+      if (this.infoUsuario.partida === 'SI' && this.infoUsuario.codigo_jde === 1666) {
+        return 'SUPER ADMIN';
+      }
+      if (this.infoUsuario.roles?.includes(1)) {
+        return 'ADMIN';
+      }
+      if (this.infoUsuario.roles?.includes(1001)) {
+        return 'JEFE';
+      }
+      if (this.infoUsuario.roles?.includes(1000) && this.infoUsuario.partida === 'SI') {
+        return 'ASISTENTE (permiso especial)';
+      }
+      return 'USUARIO';
+    },
+    
+    // Tipo de usuario para debug
+    tipoUsuario() {
+      if (this.infoUsuario.partida === 'SI' && this.infoUsuario.codigo_jde === 1666) return 'SUPER_ADMIN';
+      if (this.infoUsuario.roles?.includes(1)) return 'ADMIN';
+      if (this.infoUsuario.roles?.includes(1001)) return 'HOD';
+      if (this.infoUsuario.roles?.includes(1000) && this.infoUsuario.partida === 'SI') return 'BASICO_CON_PERMISO';
+      if (this.infoUsuario.roles?.includes(1000)) return 'BASICO';
+      return 'DESCONOCIDO';
+    },
+    
+    modulosDisponibles() {
+      const modulos = [];
+      const { roles, partida, codigo_jde } = this.infoUsuario;
+      
+      // Módulo 1: SISTEMA - SIEMPRE disponible para TODOS
+      modulos.push({ ...this.MODULOS_CONFIG.SISTEMA });
+      
+      // Verificar si es SUPER ADMIN
+      const esSuperAdmin = partida === 'SI' && codigo_jde === 1666;
+      
+      // Verificar roles
+      const esAdmin = roles?.includes(1);
+      const esJefe = roles?.includes(1001);
+      const esEmpleado = roles?.includes(1000);
+      
+      // REGLA 1: Empleado básico con permiso (rol 1000, partida='SI') → TalentoHOD
+      if (esEmpleado && partida === 'SI') {
+        modulos.push({ ...this.MODULOS_CONFIG.TALENTO_HOD });
+      }
+      
+      // REGLA 2: Jefe (rol 1001) → TalentoHOD
+      if (esJefe) {
+        modulos.push({ ...this.MODULOS_CONFIG.TALENTO_HOD });
+      }
+      
+      // REGLA 3: Admin (rol 1) sin super admin → TalentoHOD
+      if (esAdmin && !esSuperAdmin) {
+        modulos.push({ ...this.MODULOS_CONFIG.TALENTO_HOD });
+      }
+      
+      // REGLA 4: Super Admin (rol 1, partida='SI', codigo_jde=1666) → TalentoADMIN
+      if (esSuperAdmin) {
+        modulos.push({ ...this.MODULOS_CONFIG.TALENTO_ADMIN });
+      }
+      
+      return modulos;
+    }
+
+
+
+
+  },
+
+  created() {
+    this.cargarUsuario();
+    this.toast = useToast();
+    
+    // Si solo hay un módulo, seleccionarlo automáticamente
+    setTimeout(() => {
+      if (this.modulosDisponibles.length === 1) {
+        this.seleccionarModulo(this.modulosDisponibles[0]);
+      }
+    }, 500);
+  },
+
+  methods: {
+    // Cargar datos del usuario desde localStorage
+    cargarUsuario() {
+      try {
+        const userStr = localStorage.getItem('user');
+        if (!userStr) {
+          this.$router.push('/');
+          return;
+        }
+        
+        const user = JSON.parse(userStr);
+        this.infoUsuario = {
+          nombre: user.nombre || '',
+          apellido: user.apellido || '',
+          cedula: user.cedula || '',
+          departamento: user.departamento || 'Sin departamento',
+          roles: user.roles || [],
+          partida: user.partida || 'NO',
+          codigo_jde: user.codigo_jde || null,
+          empl_id: user.empl_id,
+          depa_id: user.depa_id
+        };
+        
+        // console.log('✅ Usuario cargado:', this.infoUsuario);
+      } catch (error) {
+        // console.error('Error cargando usuario:', error);
+        this.$router.push('/');
+      }
+    },
+    
+    // Seleccionar módulo
+    seleccionarModulo(modulo) {
+      // console.log('🎯 Seleccionando módulo:', modulo);
+      
+      this.moduloSeleccionado = modulo;
+      
+      // Guardar en localStorage
+      localStorage.setItem('modulo_seleccionado', JSON.stringify({
+        id: modulo.id,
+        nombre: modulo.nombre,
+        ruta: modulo.ruta
+      }));
+      
+      this.toast.success(`Accediendo a ${modulo.nombre}`);
+      
+      setTimeout(() => {
+        this.$router.push(modulo.ruta);
+      }, 800);
+    },
+
+    // Cerrar sesión
+    async logout() {
+      try {
+        localStorage.removeItem('user');
+        localStorage.removeItem('modulo_seleccionado');
+        localStorage.removeItem('user_token');
+        localStorage.removeItem('token_expiration');
+        sessionStorage.clear();
+        
+        this.toast.success('Has cerrado sesión correctamente.');
+        
+        Swal.fire({
+          text: '¡Sesión Cerrada!',
+          icon: 'success',
+          timer: 1500,
+          showConfirmButton: false
+        }).then(() => {
+          this.$router.push('/');
+        });
+      } catch (error) {
+        this.$router.push('/');
+      }
+    }
+  }
+};
+</script>

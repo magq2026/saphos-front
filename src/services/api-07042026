@@ -1,0 +1,63 @@
+// src/services/api.js
+import axios from 'axios'
+
+const api = axios.create({
+  baseURL: 'http://192.168.91.21:8080/api',
+  headers: { 'Content-Type': 'application/json' }
+})
+
+// ✅ CORREGIR: Usar el mismo nombre que en useAuth
+api.interceptors.request.use(
+  (config) => {
+    // Probar ambos nombres por si acaso
+    let token = localStorage.getItem('auth_token') || localStorage.getItem('user_token')
+    
+    // console.log('🔍 [API] Token encontrado:', token ? `${token.substring(0, 20)}...` : 'NO')
+    
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+    return config
+  },
+  (error) => {
+    return Promise.reject(error)
+  }
+)
+
+// Interceptor para respuestas
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      console.warn('⚠️ Sesión expirada o no autenticada')
+      // Opcional: redirigir a login
+      // window.location.href = '/login'
+    }
+    return Promise.reject(error)
+  }
+)
+
+export const departamentosAPI = {
+  getDepartamentos: (params) => api.get('/departamentos/', { params }),
+  getDepartamentosHijos: (depaId) => 
+    api.get(`/departamentos/jerarquia/${depaId}`),
+  getDepartamentosPorRol: (usuarioRol, usuarioDepaId) => {
+    if (usuarioRol === 'SHOD') {
+      return api.get(`/departamentos/jerarquia/${usuarioDepaId}`)
+    } else {
+      return api.get('/departamentos/', { 
+        params: { usuario_rol: usuarioRol, usuario_depa_id: usuarioDepaId }
+      })
+    }
+  }
+}
+
+export const empleadosAPI = {
+  getEmpleadosPorJerarquia: (depaIdPadre) =>
+    api.get(`/empleados/empleados-por-jerarquia/?depa_id_padre=${depaIdPadre}`),
+  getEmpleadosPorDepartamento: (depaId) =>
+    api.get(`/empleados/empleados-por-departamento/?depa_id=${depaId}`),
+  getEmpleados: (params) => api.get('/empleados/', { params })
+}
+
+export default api

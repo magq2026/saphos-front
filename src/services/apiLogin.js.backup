@@ -1,0 +1,47 @@
+// src/services/apiLogin.js
+import axios from 'axios'
+
+const api = axios.create({
+  baseURL: 'http://192.168.91.21:8080',
+  headers: {'Content-Type': 'application/json'}
+})
+
+// ✅ Interceptor para incluir token en todas las peticiones
+api.interceptors.request.use(
+  config => {
+    // Intentar con ambas keys por compatibilidad
+    const token = localStorage.getItem('user_token') || localStorage.getItem('token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+    return config
+  },
+  error => {
+    return Promise.reject(error)
+  }
+)
+
+// ✅ Interceptor para manejar errores de autenticación
+api.interceptors.response.use(
+  response => response,
+  error => {
+    if (error.response?.status === 401) {
+      console.log('🔐 Sesión expirada')
+      // Limpiar todo
+      localStorage.removeItem('user')
+      localStorage.removeItem('user_token')
+      localStorage.removeItem('token')
+      localStorage.removeItem('modulo_seleccionado')
+      localStorage.removeItem('token_expiration')
+      localStorage.removeItem('empl_id')
+      
+      // Redirigir al home si no estamos ya allí
+      if (!window.location.pathname.includes('/')) {
+        window.location.href = '/'
+      }
+    }
+    return Promise.reject(error)
+  }
+)
+
+export default api
