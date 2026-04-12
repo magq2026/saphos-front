@@ -1,4 +1,4 @@
-<!-- src/components/Talento/VacacionesComp.vue -->
+<!-- src/components/Talento/Reportes/VacacionesComp.vue -->
 <template>
   <div class="container mx-auto p-4">
     <!-- Loader global -->
@@ -151,10 +151,6 @@
                   <span class="text-gray-600">Días totales:</span>
                   <span class="font-semibold ml-2">{{ diasPeriodo }} días</span>
                 </div>
-                <div class="text-sm">
-                  <span class="text-gray-600">Meses trabajados:</span>
-                  <span class="font-semibold ml-2">{{ mesesTrabajados }} meses</span>
-                </div>
               </div>
             </div>
           </div><!-- # 2.1  fin-->
@@ -197,8 +193,10 @@
           </div>
         </div>
 
-        <div v-if="datosReporte" class=" rounded-lg p-6"> <!-- # R1 -C2.2 Resultado del reporte -INICIO -->
-          <div class="flex items-center justify-between pb-4">
+        <!-- Sección de Resumen de Vacaciones en el template -->
+        <div v-if="datosReporte && datosReporte.resumen_anual" class="mb-6 p-4">
+
+           <div class="flex items-center justify-between pb-4">
             <h2 class="text-xl font-bold text-gray-800 flex items-center">
               <span class="mr-3">🏖️</span> Resumen de Vacaciones              
             </h2>
@@ -223,66 +221,146 @@
             </div>
           </div>
 
-          <!-- Cálculo de Vacaciones -->
-          <div class="bg-gradient-to-r from-blue-50 to-indigo-50 p-6 rounded-lg border border-blue-200">
-            <h3 class="text-lg font-semibold text-gray-800 mb-4 flex items-center"><span class="mr-2">🧮</span> Cálculo de Vacaciones </h3>
+      
           
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <!-- Vacaciones acumuladas -->
-              <div class="bg-blue-50 p-4 rounded-lg border border-blue-300">
-                <div class="flex items-center justify-between">
-                  <div>
-                    <div class="text-sm font-semibold text-gray-700 mb-1">Vacaciones Acumuladas</div>
-                    <div class="text-4xl font-bold text-blue-700 mt-4">
-                      {{ datosReporte.vacaciones.total_vacaciones_dias.toFixed(1) }} días
-                    </div>
-                    <div class="text-sm text-gray-600 mt-1">
-                      {{ datosReporte.vacaciones.total_vacaciones_horas.toFixed(0) }} horas
-                    </div>
-                     <div class="text-xs text-gray-500 mt-2">
-                      {{ datosReporte.vacaciones.meses_trabajados }} meses × 2.5 días/mes
-                    </div>
-                  </div>
-                  <div class="text-4xl">🏖️</div>
-                </div>
-              </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm border-collapse">
+              <thead>
+                <tr class="bg-gray-100">
+                  <th class="p-3 text-left font-semibold text-gray-700 border">Concepto</th>
+                  <th v-for="anio in datosReporte.resumen_anual" :key="anio.anio" 
+                      class="p-3 text-center font-semibold text-gray-700 border">
+                    Año {{ anio.anio }}
+                  </th>
+                  <th class="p-3 text-center font-semibold text-gray-700 border bg-gray-200">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- Vacaciones Generadas -->
+                <tr class="hover:bg-gray-50">
+                  <td class="p-3 border font-medium">Vacaciones Generadas</td>
+                  <td v-for="anio in datosReporte.resumen_anual" :key="'gen-' + anio.anio" 
+                      class="p-3 text-center border">
+                    {{ anio.vacaciones_generadas.toFixed(2) }}
+                  </td>
+                  <td class="p-3 text-center border bg-gray-50 font-bold">
+                    {{ datosReporte.vacaciones.total_generadas.toFixed(2) }}
+                  </td>
+                </tr>
+                
+                <!-- Vacaciones Consumidas -->
+                <tr class="hover:bg-gray-50">
+                  <td class="p-3 border font-medium text-red-600">(-) Vacaciones Consumidas</td>
+                  <td v-for="anio in datosReporte.resumen_anual" :key="'con-' + anio.anio" 
+                      class="p-3 text-center border text-red-600">
+                    {{ anio.vacaciones_consumidas.toFixed(2) }}
+                  </td>
+                  <td class="p-3 text-center border bg-gray-50 font-bold text-red-600">
+                    {{ datosReporte.vacaciones.total_consumidas.toFixed(2) }}
+                  </td>
+                </tr>
+                
+                <!-- Permisos Sin Goce -->
+                <tr class="hover:bg-gray-50">
+              <td class="p-3 border font-medium text-orange-600">(-) Permisos Sin Goce (C/D)</td>
+              <td v-for="anio in datosReporte.resumen_anual" :key="'per-' + anio.anio" 
+                  class="p-3 text-center border text-orange-600">
+                {{ anio.permisos_sin_goce.toFixed(2) }}
+              </td>
+              <td class="p-3 text-center border bg-gray-50 font-bold text-orange-600">
+                {{ datosReporte.vacaciones.total_permisos_sin_goce.toFixed(2) }}
+              </td>
+            </tr>
 
-              <!-- Descuentos -->
-              <div class="bg-red-50 p-4 rounded-lg border border-red-300">
-                <div class="flex items-center justify-between">
-                  <div>
-                    <div class="text-sm font-semibold text-gray-700 mb-1">Total Descuentos</div>
-                    <div class="text-4xl font-bold text-red-700 mt-4">
-                      {{ datosReporte.vacaciones.total_descuentos_dias.toFixed(1) }} días
-                    </div>
-                    <div class="text-sm text-gray-600 mt-1">
-                      {{ datosReporte.vacaciones.total_descuentos_horas.toFixed(0) }} horas
-                    </div>
-                  </div>
-                  <div class="text-4xl">📉</div>
-                </div>
-              </div>
-
-              <!-- Saldo final -->
-              <div class="bg-gradient-to-r from-green-50 to-emerald-50 p-4 rounded-lg border border-green-300">
-                <div class="flex items-center justify-between">
-                  <div>
-                    <div class="text-sm font-semibold text-gray-700 mb-1">Saldo de Vacaciones</div>
-                    <div class="text-4xl font-bold text-green-700 mt-4">
-                      {{ datosReporte.vacaciones.saldo_vacaciones_dias.toFixed(1) }} días
-                    </div>
-                    <div class="text-sm text-gray-600 mt-1">
-                      {{ datosReporte.vacaciones.saldo_vacaciones_horas.toFixed(0) }} horas
-                    </div>
-                  </div>
-                  <div class="text-4xl">🎯</div>
-                </div>
-              </div>
-            </div>
+                <!-- <tr class="hover:bg-gray-50">
+                  <td class="p-3 border font-medium text-purple-600">(-) Permisos Asuntos Personales</td>
+                  <td v-for="anio in datosReporte.resumen_anual" :key="'ap-' + anio.anio" 
+                      class="p-3 text-center border text-purple-600">
+                    {{ (anio.permisos_asuntos_personales || 0).toFixed(2) }}
+                  </td>
+                  <td class="p-3 text-center border bg-gray-50 font-bold text-purple-600">
+                    {{ datosReporte.vacaciones.total_permisos_asuntos_personales?.toFixed(2) || 0 }}
+                  </td>
+                </tr> -->
+                
+                <!-- Faltas -->
+                <tr class="hover:bg-gray-50">
+                  <td class="p-3 border font-medium text-red-700">(-) Faltas</td>
+                  <td v-for="anio in datosReporte.resumen_anual" :key="'fal-' + anio.anio" 
+                      class="p-3 text-center border text-red-700">
+                    {{ anio.faltas.toFixed(2) }}
+                  </td>
+                  <td class="p-3 text-center border bg-gray-50 font-bold text-red-700">
+                    {{ datosReporte.vacaciones.total_faltas.toFixed(2) }}
+                  </td>
+                </tr>
+                
+                <!-- Atrasos -->
+                <tr class="hover:bg-gray-50">
+                  <td class="p-3 border font-medium text-yellow-600">(-) Atrasos</td>
+                  <td v-for="anio in datosReporte.resumen_anual" :key="'atr-' + anio.anio" 
+                      class="p-3 text-center border text-yellow-600">
+                    {{ anio.atrasos.toFixed(2) }}
+                  </td>
+                  <td class="p-3 text-center border bg-gray-50 font-bold text-yellow-600">
+                    {{ datosReporte.vacaciones.total_atrasos.toFixed(2) }}
+                  </td>
+                </tr>
+                
+                <!-- Salidas Anticipadas -->
+                <tr class="hover:bg-gray-50">
+                  <td class="p-3 border font-medium text-yellow-600">(-) Salidas Anticipadas</td>
+                  <td v-for="anio in datosReporte.resumen_anual" :key="'sal-' + anio.anio" 
+                      class="p-3 text-center border text-yellow-600">
+                    {{ anio.salidas_anticipadas.toFixed(2) }}
+                  </td>
+                  <td class="p-3 text-center border bg-gray-50 font-bold text-yellow-600">
+                    {{ datosReporte.vacaciones.total_salidas_anticipadas.toFixed(2) }}
+                  </td>
+                </tr>
+                
+                <!-- Otras Ausencias -->
+                <tr class="hover:bg-gray-50">
+                  <td class="p-3 border font-medium text-gray-600">(-) Otras</td>
+                  <td v-for="anio in datosReporte.resumen_anual" :key="'otr-' + anio.anio" 
+                      class="p-3 text-center border text-gray-600">
+                    {{ anio.otras.toFixed(2) }}
+                  </td>
+                  <td class="p-3 text-center border bg-gray-50 font-bold text-gray-600">
+                    {{ datosReporte.vacaciones.total_otras.toFixed(2) }}
+                  </td>
+                </tr>
+                
+                <!-- Línea separadora -->
+                <tr class="bg-gray-100">
+                  <td colspan="100%" class="p-2 border"></td>
+                </tr>
+                
+                <!-- Total (Saldo) -->
+                <tr class="bg-green-50">
+                  <td class="p-3 border font-bold text-green-700">Total (Saldo)</td>
+                  <td v-for="anio in datosReporte.resumen_anual" :key="'tot-' + anio.anio" 
+                      class="p-3 text-center border font-bold"
+                      :class="{
+                        'text-green-600': (anio.vacaciones_generadas - 
+                          (anio.vacaciones_consumidas + anio.permisos_sin_goce + anio.faltas + 
+                          anio.atrasos + anio.salidas_anticipadas + anio.otras)) >= 0,
+                        'text-red-600': (anio.vacaciones_generadas - 
+                          (anio.vacaciones_consumidas + anio.permisos_sin_goce + anio.faltas + 
+                          anio.atrasos + anio.salidas_anticipadas + anio.otras)) < 0
+                      }">
+                    {{ (anio.vacaciones_generadas - (anio.vacaciones_consumidas + anio.permisos_sin_goce + 
+                      anio.faltas + anio.atrasos + anio.salidas_anticipadas + anio.otras)).toFixed(2) }}
+                  </td>
+                  <td class="p-3 text-center border bg-green-100 font-bold text-green-700">
+                    {{ datosReporte.vacaciones.saldo_final.toFixed(2) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
 
-
-          <!-- BOTONES-->
+          <!-- BOTONES - Debe estar dentro del div con v-if="datosReporte" -->
           <div class="flex justify-between pt-4 mt-4 gap-4">
             <button
               @click="limpiarFiltros"
@@ -308,10 +386,21 @@
                 Descargar PDF
               </span>
             </button>
-
           </div>
 
-        </div>  <!-- # R1 -C2.2 Resultado del reporte -FIN--> 
+          
+          <!-- Nota explicativa -->
+          <div class="mt-3 p-3 bg-blue-50 rounded-lg text-sm text-blue-800">
+            <span class="font-semibold">ℹ️ Nota:</span> Los valores están expresados en días. 
+            Las vacaciones generadas se calculan según LOSEP (30 días por año, prorrateadas).
+            El saldo final es el resultado de restar todos los conceptos de descuento.
+          </div>
+        </div>
+
+
+
+
+
 
       </div><!-- #R1 -C2  Días del reporte -->
 
@@ -319,169 +408,147 @@
 
     <!-- R2 - Resultados del Reporte -->
     <div v-if="datosReporte" class="bg-white rounded-lg border border-gray-300 py-1 px-4 mt-4">
-
-      <!-- Información del usuario -->
-      <div v-if="usuarioInfo" class="flex justify-between mt-1 p-3 ">
-        <div class="flex items-center text-sm text-gray-600">
-          <span class="mr-2">👤</span>
-          <span class="font-medium">{{ usuarioInfo.nombre_completo }}</span>
-          <span class="mx-2">•</span>
-          <span :class="{
-            'text-purple-600': esADMIN,
-            'text-green-600': esSHOD,
-            'text-blue-600': esHOD,
-            'text-gray-600': esSTAFF
-          }" class="font-semibold">
-            {{ rolUsuario }}
-          </span>
-        </div>
-
-        <button
-          @click="toggleExpandirResumen"
-          class="text-blue-600 hover:text-blue-800 flex items-center"
-        >
-          <span v-if="expandirResumen" class="mr-1">⬆️</span>
-          <span v-else class="mr-1">⬇️</span>
-          {{ expandirResumen ? 'Contraer' : 'Expandir' }}
-        </button>
-
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm border-collapse">
+          <thead>
+            <tr class="bg-gray-100">
+              <th class="p-3 text-left font-semibold text-gray-700 border">Concepto</th>
+              <th v-for="anio in datosReporte.resumen_anual" :key="anio.anio" 
+                  class="p-3 text-center font-semibold text-gray-700 border">
+                Año {{ anio.anio }}
+              </th>
+              <th class="p-3 text-center font-semibold text-gray-700 border bg-gray-200">Total</th>
+             </tr>
+          </thead>
+          <tbody>
+            <!-- Vacaciones Generadas -->
+            <tr class="hover:bg-gray-50">
+              <td class="p-3 border font-medium">Vacaciones Generadas</td>
+              <td v-for="anio in datosReporte.resumen_anual" :key="'gen-' + anio.anio" 
+                  class="p-3 text-center border">
+                {{ anio.vacaciones_generadas.toFixed(2) }}
+              </td>
+              <td class="p-3 text-center border bg-gray-50 font-bold">
+                {{ datosReporte.vacaciones.total_generadas.toFixed(2) }}
+              </td>
+            </tr>
+            
+            <!-- Vacaciones Consumidas -->
+            <tr class="hover:bg-gray-50">
+              <td class="p-3 border font-medium text-red-600">(-) Vacaciones Consumidas</td>
+              <td v-for="anio in datosReporte.resumen_anual" :key="'con-' + anio.anio" 
+                  class="p-3 text-center border text-red-600">
+                {{ anio.vacaciones_consumidas.toFixed(2) }}
+              </td>
+              <td class="p-3 text-center border bg-gray-50 font-bold text-red-600">
+                {{ datosReporte.vacaciones.total_consumidas.toFixed(2) }}
+              </td>
+            </tr>
+            
+            <!-- 🔥 PERMISOS SIN GOCE - Este es el TOTAL de permisos que descuentan -->
+            <tr class="hover:bg-gray-50">
+              <td class="p-3 border font-medium text-orange-600">
+                (-) Permisos Sin Goce (C/D)
+                <span class="text-xs text-gray-500 block">
+                  (Incluye: Asuntos Personales, Descuento por Falta, y otros no autorizados/no legalizados)
+                </span>
+              </td>
+              <td v-for="anio in datosReporte.resumen_anual" :key="'per-' + anio.anio" 
+                  class="p-3 text-center border text-orange-600">
+                {{ anio.permisos_sin_goce.toFixed(2) }}
+              </td>
+              <td class="p-3 text-center border bg-gray-50 font-bold text-orange-600">
+                {{ datosReporte.vacaciones.total_permisos_sin_goce.toFixed(2) }}
+              </td>
+            </tr>
+            
+            <!-- 🔥 Detalle de Asuntos Personales (opcional, para mayor claridad) -->
+            <tr v-if="hayAsuntosPersonales" class="hover:bg-gray-50 bg-gray-50">
+              <td class="p-3 border pl-8 text-gray-600 text-sm">
+                └─ Asuntos Personales (tipe_id=1)
+              </td>
+              <td v-for="anio in datosReporte.resumen_anual" :key="'ap-' + anio.anio" 
+                  class="p-3 text-center border text-gray-600 text-sm">
+                {{ (anio.permisos_asuntos_personales || 0).toFixed(2) }}
+              </td>
+              <td class="p-3 text-center border bg-gray-50 font-bold text-gray-600 text-sm">
+                {{ datosReporte.vacaciones.total_asuntos_personales?.toFixed(2) || 0 }}
+              </td>
+            </tr>
+            
+            <!-- Faltas -->
+            <tr class="hover:bg-gray-50">
+              <td class="p-3 border font-medium text-red-700">(-) Faltas</td>
+              <td v-for="anio in datosReporte.resumen_anual" :key="'fal-' + anio.anio" 
+                  class="p-3 text-center border text-red-700">
+                {{ anio.faltas.toFixed(2) }}
+              </td>
+              <td class="p-3 text-center border bg-gray-50 font-bold text-red-700">
+                {{ datosReporte.vacaciones.total_faltas.toFixed(2) }}
+              </td>
+            </tr>
+            
+            <!-- Atrasos -->
+            <tr class="hover:bg-gray-50">
+              <td class="p-3 border font-medium text-yellow-600">(-) Atrasos</td>
+              <td v-for="anio in datosReporte.resumen_anual" :key="'atr-' + anio.anio" 
+                  class="p-3 text-center border text-yellow-600">
+                {{ anio.atrasos.toFixed(2) }}
+              </td>
+              <td class="p-3 text-center border bg-gray-50 font-bold text-yellow-600">
+                {{ datosReporte.vacaciones.total_atrasos.toFixed(2) }}
+              </td>
+            </tr>
+            
+            <!-- Salidas Anticipadas -->
+            <tr class="hover:bg-gray-50">
+              <td class="p-3 border font-medium text-yellow-600">(-) Salidas Anticipadas</td>
+              <td v-for="anio in datosReporte.resumen_anual" :key="'sal-' + anio.anio" 
+                  class="p-3 text-center border text-yellow-600">
+                {{ anio.salidas_anticipadas.toFixed(2) }}
+              </td>
+              <td class="p-3 text-center border bg-gray-50 font-bold text-yellow-600">
+                {{ datosReporte.vacaciones.total_salidas_anticipadas.toFixed(2) }}
+              </td>
+            </tr>
+            
+            <!-- Línea separadora -->
+            <tr class="bg-gray-100">
+              <td colspan="100%" class="p-2 border"></td>
+            </tr>
+            
+            <!-- Total (Saldo) -->
+            <tr class="bg-green-50">
+              <td class="p-3 border font-bold text-green-700">Total (Saldo)</td>
+              <td v-for="anio in datosReporte.resumen_anual" :key="'tot-' + anio.anio" 
+                  class="p-3 text-center border font-bold"
+                  :class="{
+                    'text-green-600': (anio.vacaciones_generadas - 
+                      (anio.vacaciones_consumidas + anio.permisos_sin_goce + anio.faltas + 
+                      anio.atrasos + anio.salidas_anticipadas)) >= 0,
+                    'text-red-600': (anio.vacaciones_generadas - 
+                      (anio.vacaciones_consumidas + anio.permisos_sin_goce + anio.faltas + 
+                      anio.atrasos + anio.salidas_anticipadas)) < 0
+                  }">
+                {{ (anio.vacaciones_generadas - (anio.vacaciones_consumidas + anio.permisos_sin_goce + 
+                  anio.faltas + anio.atrasos + anio.salidas_anticipadas)).toFixed(2) }}
+              </td>
+              <td class="p-3 text-center border bg-green-100 font-bold text-green-700">
+                {{ datosReporte.vacaciones.saldo_final.toFixed(2) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-
-      <!-- Información del empleado -->
-      <!-- <div class="mb-6 p-4 bg-gray-50 rounded-lg">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <span class="text-sm text-gray-600">Empleado:</span>
-            <p class="font-semibold">{{ datosReporte.empleado.nombre_completo }}</p>
-          </div>
-          <div>
-            <span class="text-sm text-gray-600">Cédula:</span>
-            <p class="font-semibold">{{ datosReporte.empleado.cedula }}</p>
-          </div>
-          <div>
-            <span class="text-sm text-gray-600">Departamento:</span>
-            <p class="font-semibold">{{ datosReporte.empleado.departamento }}</p>
-          </div>
-        </div>
-      </div> -->
-
-      <!-- Resumen principal -->
-      <div v-if="expandirResumen" class="space-y-6">
-        
-        <!-- Desglose mensual -->
-        <div>
-          <h3 class="text-lg font-semibold text-gray-800 mb-4 flex items-center">
-            <span class="mr-2">📅</span>
-            Desglose Mensual
-          </h3>
-          
-          <div class="overflow-x-auto">
-            <table class="min-w-full text-sm">
-              <thead class="bg-gray-100">
-                <tr>
-                  <th class="p-3 text-left font-semibold text-gray-700">Mes</th>
-                  <th class="p-3 text-center font-semibold text-gray-700">Horas Planificadas</th>
-                  <th class="p-3 text-center font-semibold text-gray-700">Horas Trabajadas</th>
-                  <th class="p-3 text-center font-semibold text-gray-700">Vacaciones</th>
-                  <th class="p-3 text-center font-semibold text-gray-700">Descuento</th>
-                  <th class="p-3 text-center font-semibold text-gray-700">Días Descuento</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr 
-                  v-for="mes in datosReporte.resumen_mensual" 
-                  :key="mes.mes"
-                  class="border-b hover:bg-gray-50 transition-colors"
-                >
-                  <td class="p-3 font-medium">{{ mes.mes }}</td>
-                  <td class="p-3 text-center">
-                    <span class="text-blue-600">{{ formatHoras(mes.planificadas_horas) }}</span>
-                  </td>
-                  <td class="p-3 text-center">
-                    <span class="text-green-600">{{ formatHoras(mes.trabajadas_horas) }}</span>
-                  </td>
-                  <td class="p-3 text-center">
-                    <span class="text-purple-600">{{ formatHoras(mes.vacaciones_horas) }}</span>
-                  </td>
-                  <td class="p-3 text-center">
-                    <span class="text-red-600">{{ formatHoras(mes.descuento_horas) }}</span>
-                  </td>
-                  <td class="p-3 text-center font-bold">
-                    <span :class="{
-                      'text-green-600': mes.descuento_dias <= 1,
-                      'text-yellow-600': mes.descuento_dias > 1 && mes.descuento_dias <= 3,
-                      'text-red-600': mes.descuento_dias > 3
-                    }">
-                      {{ mes.descuento_dias.toFixed(2) }}
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Detalle de ausencias -->
-        <div>
-          <h3 class="text-lg font-semibold text-gray-800 mb-4 flex items-center">
-            <span class="mr-2">📋</span>
-            Detalle de Ausencias
-          </h3>
-          
-          <div class="space-y-3">
-            <div 
-              v-for="ausencia in datosReporte.detalle_ausencias" 
-              :key="ausencia.desde + ausencia.tipo"
-              class="p-4 border rounded-lg hover:shadow-sm transition-shadow"
-            >
-              <div class="flex items-start justify-between">
-                <div class="flex-1">
-                  <div class="flex items-center mb-2">
-                    <span :class="{
-                      'bg-red-100 text-red-800': ausencia.tipo.includes('Falta'),
-                      'bg-yellow-100 text-yellow-800': ausencia.tipo.includes('Permiso') && !ausencia.legalizado,
-                      'bg-blue-100 text-blue-800': ausencia.tipo.includes('Permiso') && ausencia.legalizado,
-                      'bg-green-100 text-green-800': ausencia.tipo.includes('Vacaciones'),
-                      'bg-orange-100 text-orange-800': ausencia.tipo.includes('Atraso') || ausencia.tipo.includes('Salida')
-                    }" class="px-3 py-1 text-xs rounded-full font-medium mr-3">
-                      {{ ausencia.tipo }}
-                    </span>
-                    
-                    <span class="text-sm text-gray-600">
-                      {{ formatFechaParaDetalle(ausencia.desde) }} 
-                      <span v-if="ausencia.desde !== ausencia.hasta">- {{ formatFechaParaDetalle(ausencia.hasta) }}</span>
-                    </span>
-                  </div>
-                  
-                  <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                    <div>
-                      <span class="text-gray-600">Horas:</span>
-                      <span class="font-semibold ml-2">{{ ausencia.horas.toFixed(2) }}</span>
-                    </div>
-                    <div>
-                      <span class="text-gray-600">Días:</span>
-                      <span class="font-semibold ml-2">{{ ausencia.dias.toFixed(2) }}</span>
-                    </div>
-                    <div>
-                      <span class="text-gray-600">Autorizado:</span>
-                      <span :class="ausencia.autorizado ? 'text-green-600' : 'text-red-600'" class="font-semibold ml-2">
-                        {{ ausencia.autorizado ? 'Sí' : 'No' }}
-                      </span>
-                    </div>
-                    <div>
-                      <span class="text-gray-600">Descuento:</span>
-                      <span :class="ausencia.descuento ? 'text-red-600' : 'text-green-600'" class="font-semibold ml-2">
-                        {{ ausencia.descuento ? 'Sí' : 'No' }}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+      
+      <!-- Nota explicativa actualizada -->
+      <div class="mt-3 p-3 bg-blue-50 rounded-lg text-sm text-blue-800">
+        <span class="font-semibold">ℹ️ Nota:</span> 
+        Los valores están expresados en días. 
+        <strong>Permisos sin goce (C/D):</strong> Incluye Descuento por Falta (ID 1023), 
+        Vacaciones - NO USAR (ID 1005), Asuntos Personales (ID 1), y cualquier otro permiso 
+        no autorizado o no legalizado.
       </div>
-
     </div>
 
     <!-- Alerta de error -->
@@ -548,7 +615,15 @@ const mensajeExito = ref('')
 // Computed properties
 const usuario = computed(() => getUserData())
 
-// ✅ SISTEMA DE ROLES BASADO EN codigo_jde (igual que FaltasComp.vue)
+
+const hayAsuntosPersonales = computed(() => {
+  if (!datosReporte.value?.resumen_anual) return false
+  return datosReporte.value.resumen_anual.some(anio => anio.permisos_asuntos_personales > 0)
+})
+
+
+
+// ✅ SISTEMA DE ROLES BASADO EN codigo_jde
 const esADMIN = computed(() => usuario.value?.codigo_jde === 1666)
 const esSHOD = computed(() => usuario.value?.codigo_jde === 1000)
 const esHOD = computed(() => usuario.value?.codigo_jde === 1001)
@@ -598,20 +673,6 @@ const diasPeriodo = computed(() => {
   const end = parseFechaLocal(fechaFin.value)
   const diffTime = Math.abs(end - start)
   return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1
-})
-
-const mesesTrabajados = computed(() => {
-  if (!fechaInicio.value || !fechaFin.value) return 0
-  
-  const start = new Date(fechaInicio.value)
-  const end = new Date(fechaFin.value)
-  
-  // Calcular diferencia en meses
-  let months = (end.getFullYear() - start.getFullYear()) * 12
-  months -= start.getMonth()
-  months += end.getMonth()
-  
-  return Math.max(1, months + 1)
 })
 
 // Funciones de utilidad
@@ -674,12 +735,11 @@ const obtenerDepaId = (departamento) => {
   return departamento.depa_id || departamento.id
 }
 
-// Funciones de carga (IGUAL que FaltasComp.vue)
+// Funciones de carga
 const cargarDepartamentos = async () => {
   cargandoDepartamentos.value = true
   try {   
     if (esADMIN.value) {
-      // ADMIN: Intentar diferentes endpoints
       try {
         const response = await departamentosAPI.getDepartamentos()
         departamentos.value = response.data
@@ -706,11 +766,9 @@ const cargarDepartamentos = async () => {
         }
       }
     } else if (esSHOD.value) {
-      // SHOD: Cargar todos los departamentos hijos
       const response = await departamentosAPI.getDepartamentosHijos(usuario.value.depa_id)
       departamentos.value = response.data
     } else if (esHOD.value) {
-      // HOD: Cargar solo su departamento
       const response = await departamentosAPI.getDepartamentosPorRol('HOD', usuario.value.depa_id)
       departamentos.value = response.data
       
@@ -730,7 +788,6 @@ const cargarDepartamentos = async () => {
 
 const cargarEmpleados = async () => {
   if (esSTAFF.value) {
-    // STAFF siempre carga sus datos
     await cargarEmpleadosStaff()
   } else if (!departamentoSeleccionado.value) {
     empleados.value = []
@@ -747,23 +804,17 @@ const cargarEmpleados = async () => {
     const depaId = obtenerDepaId(departamentoSeleccionado.value)
 
     if (esSTAFF.value) {
-      // STAFF: Cargar solo su información
       response = await empleadosAPI.getEmpleados({ empl_id: usuario.value.empl_id })
     } else if (esADMIN.value) {
-      // ADMIN: Puede ver empleados de cualquier departamento
       response = await empleadosAPI.getEmpleadosPorDepartamento(depaId)
     } else if (esSHOD.value) {
-      // SHOD: Cargar empleados de toda la jerarquía
       response = await empleadosAPI.getEmpleadosPorJerarquia(depaId)
     } else if (esHOD.value) {
-      // HOD: Cargar empleados de su departamento
       response = await empleadosAPI.getEmpleadosPorDepartamento(depaId)
     }
 
     if (response && response.data) {
       empleados.value = response.data
-
-      // Auto-seleccionar el primer empleado
       if (empleados.value.length > 0) {
         empleadoSeleccionado.value = empleados.value[0]
       }
@@ -780,12 +831,10 @@ const cargarEmpleados = async () => {
 const cargarEmpleadosStaff = async () => {
   cargandoEmpleados.value = true
   try {
-    // STAFF: Cargar solo su información
     const response = await empleadosAPI.getEmpleados({ empl_id: usuario.value.empl_id })
     
     if (response && response.data) {
       empleados.value = response.data
-      
       if (empleados.value.length > 0) {
         empleadoSeleccionado.value = empleados.value[0]
       }
@@ -833,7 +882,6 @@ const generarReporteVacaciones = async () => {
       fecha_fin: fechaFin.value
     }
 
-    // Usar el endpoint de reporte saldo vacaciones
     const response = await apiLocal.get('/reporte-saldo-vacaciones-individual/', { params })
     
     if (response.data) {
@@ -872,7 +920,6 @@ const generarPDF = async () => {
       fecha_fin: fechaFin.value
     }
 
-    // Usar el endpoint específico para PDF de vacaciones
     const response = await apiLocal.get('/generar-reporte-saldo-vacaciones-pdf-individual/', {
       params,
       responseType: 'blob'
@@ -934,7 +981,6 @@ const limpiarFiltros = () => {
   mensajeError.value = ''
   mensajeExito.value = ''
   
-  // Recargar empleados si es STAFF
   if (esSTAFF.value) {
     cargarEmpleadosStaff()
   }
@@ -957,10 +1003,8 @@ const inicializarFechas = () => {
 watch(() => usuario.value, (nuevoUsuario) => {
   if (nuevoUsuario?.empl_id) {
     if (esSTAFF.value) {
-      // STAFF: cargar solo sus datos
       cargarEmpleadosStaff()
     } else if (esHOD.value || esSHOD.value || esADMIN.value) {
-      // Otros roles: cargar departamentos primero
       cargarDepartamentos()
     }
   }

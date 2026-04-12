@@ -1,4 +1,4 @@
-// src/services/apiLocal2.js - VERSIÓN CORREGIDA Y COMPLETA
+// src/services/apiLocal2.js 
 import axios from 'axios'
 
 const apiLocal = axios.create({
@@ -16,6 +16,19 @@ apiLocal.interceptors.request.use(
     return config
   },
   (error) => {
+    return Promise.reject(error)
+  }
+)
+
+// ✅ INTERCEPTOR PARA RESPUESTAS
+apiLocal.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      console.warn('⚠️ Sesión expirada o no autenticada')
+      // Opcional: redirigir a login
+      // window.location.href = '/'
+    }
     return Promise.reject(error)
   }
 )

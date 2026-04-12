@@ -1,543 +1,336 @@
-<!-- src/views/Login/LoginView.vue -->
-<template>
-  <div class="pt-12 w-full">
-    <div class="mx-auto max-w-md px-6 py-12 border-0">
-      <div class="mx-auto text-center font-semibold mb-4 dark:bg-gray-50">
-        <span>Hospital General</span><br>
-        <span>Dr. Gustavo Dominguez Zambrano</span>
-      </div>
+<script setup>
+import { ref, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
+import authService from '@/services/authService'
+import Swal from 'sweetalert2'
 
-      <div class="mb-4">
-        <h1 class="text-indigo-700 text-center text-xl font-bold">Inicio de Sesión</h1>
-      </div>
+const router = useRouter()
 
-      <Form
-        @submit="handleLogin"
-        :validation-schema="loginSchema"
-        class="space-y-4 p-8 border rounded-lg border-gray-300 shadow-xl bg-white dark:bg-gray-50"
-      >
-        <!-- CAMPO CÉDULA -->
-        <div>
-          <label for="cedula" class="text-indigo-700 font-semibold">Cédula:</label>
-          <Field
-            name="cedula"
-            type="text"
-            id="cedula"
-            v-model="cedula"
-            pattern="[0-9]*"
-            maxlength="10"
-            class="pt-3 pb-2 block w-full border-b-2 border-gray-200 focus:outline-none focus:border-black"
-            placeholder="Ingrese su cédula..."
-            autocomplete="off"
-            autofocus
-            :disabled="loading || codigoSolicitado"
-          />
-          <ErrorMessage name="cedula" class="text-red-600 text-sm" />
-        </div>
+// Estados
+const showModal = ref(false)
+const selectedItem = ref(null)
+const cedula = ref('')
+const codigo = ref('')
+const codigoTOTP = ref('')
+const step = ref('cedula')
+const isLoading = ref(false)
+const errorMessage = ref('')
+const sessionCode = ref('')
+const codigoRecibido = ref('')
 
-        <!-- BOTÓN PARA SOLICITAR CÓDIGO -->
-        <div v-if="!codigoSolicitado">
-          <button
-            type="button"
-            @click="solicitarCodigo"
-            :disabled="loading || !cedulaValida"
-            class="bg-green-500 text-white py-2 px-4 rounded hover:bg-green-600 w-full disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors duration-200"
-          >
-            {{ loading ? 'Enviando código...' : 'Solicitar Código' }}
-          </button>
-        </div>
+// Referencias
+const cedulaInput = ref(null)
+const codigoInput = ref(null)
+const totpInput = ref(null)
 
-        <!-- CAMPO CÓDIGO (SOLO SE MUESTRA DESPUÉS DE SOLICITAR) -->
-        <div v-if="codigoSolicitado" class="relative">
-          <label for="codigo" class="text-indigo-700 font-semibold">Código de Acceso:</label>
-          <Field
-            name="codigo"
-            type="text"
-            id="codigo"
-            v-model="codigo"
-            class="pt-3 pb-2 block w-full border-b-2 border-gray-200 focus:outline-none focus:border-black"
-            placeholder="Ingrese el código de 6 dígitos"
-            maxlength="6"
-            :disabled="loading"
-          />
-          <div class="text-xs text-gray-500 mt-1">
-            ⏰ Código válido por 10 minutos
-          </div>
-          <ErrorMessage name="codigo" class="text-red-600 text-sm" />
-        </div>
+const reportItems = [
+  { label: 'Losep', id: 2 },
+  { label: 'Código', id: 1 },
+  { label: 'Devengante', id: 0 },
+  { label: 'Interno', id: 1001 },
+  { label: 'Posgradista', id: 1003 },
+  { label: 'Pasante', id: 1002 },
+]
 
-        <!-- CONTADOR DE TIEMPO -->
-        <div v-if="codigoSolicitado && tiempoRestante > 0" class="text-center">
-          <span class="text-sm text-gray-600">
-            Tiempo restante: <span class="font-bold">{{ formatTiempo(tiempoRestante) }}</span>
-          </span>
-        </div>
+const cedulaValida = () => /^\d{10}$/.test(cedula.value)
+const codigoValido = () => /^\d{6}$/.test(codigo.value)
+const codigoTOTPValido = () => /^\d{6}$/.test(codigoTOTP.value)
 
-        <!-- BOTÓN REENVIAR CÓDIGO -->
-        <div v-if="codigoSolicitado && tiempoRestante <= 0" class="text-center">
-          <button
-            type="button"
-            @click="reenviarCodigo"
-            :disabled="loading"
-            class="text-blue-600 underline text-sm hover:text-blue-800 disabled:text-gray-400 disabled:cursor-not-allowed"
-          >
-            Reenviar código
-          </button>
-        </div>
+const openModal = async (item) => {
+  selectedItem.value = item
+  showModal.value = true
+  step.value = 'cedula'
+  cedula.value = ''
+  codigo.value = ''
+  codigoTOTP.value = ''
+  codigoRecibido.value = ''
+  errorMessage.value = ''
+  await nextTick()
+  cedulaInput.value?.focus()
+}
 
-        <!-- BOTÓN INICIAR SESIÓN -->
-        <button
-          v-if="codigoSolicitado"
-          type="submit"
-          :disabled="loading || !codigoValido"
-          class="bg-blue-500 text-white py-2 px-4 rounded hover:bg-blue-600 w-full disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors duration-200"
-        >
-          {{ loading ? 'Verificando...' : 'Iniciar Sesión' }}
-        </button>
+const closeModal = () => {
+  showModal.value = false
+  step.value = 'cedula'
+  cedula.value = ''
+  codigo.value = ''
+  codigoTOTP.value = ''
+  codigoRecibido.value = ''
+  errorMessage.value = ''
+  isLoading.value = false
+}
 
-        <p v-if="errorMessage" class="py-2 text-center text-red-600 font-semibold">
-          {{ errorMessage }}
-        </p>
-
-        <p v-if="successMessage" class="py-2 text-center text-green-600 font-semibold">
-          {{ successMessage }}
-        </p>
-      </Form>
-
-      <!-- INFORMACIÓN SOBRE EL NUEVO SISTEMA -->
-      <div class="mt-4 p-4 bg-blue-50 rounded-lg">
-        <h3 class="text-blue-800 font-semibold text-sm mb-2 text-center border-b border-gray-300 pb-2">📧 Acceso al Sistema</h3>
-        <p class="text-blue-700 text-xs">
-          • Ingresa tu cédula<br>
-          • Recibirás un código en tu correo electrónico<br>
-          • Ingresa el código para acceder
-        </p>
-        <p class="text-blue-600 text-xs mt-2 font-medium">
-          💡 Asegúrate de revisar la carpeta de SPAM si no encuentras el correo
-        </p>
-      </div>
-
-      <p
-        @click="goToReset"
-        class="pt-4 text-center text-red-700 font-bold cursor-pointer hover:text-indigo-700 underline"
-      >
-        ¿ Problemas con el acceso ?
-      </p>
-
-      <div @click="goToHome" class="mt-8 w-8 h-8 mx-auto cursor-pointer">
-        <button
-          type="button"
-          class="text-blue-700 border border-blue-700 hover:bg-blue-700 hover:text-white font-medium rounded-full text-sm p-1.5"
-        >
-          <svg
-            class="w-6 h-6"
-            fill="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              fill-rule="evenodd"
-              d="M11.293 3.293a1 1 0 0 1 1.414 0l6 6 2 2a1 1 0 0 1-1.414 1.414L19 12.414V19a2 2 0 0 1-2 2h-3a1 1 0 0 1-1-1v-3h-2v3a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2v-6.586l-.293.293a1 1 0 0 1-1.414-1.414l2-2 6-6Z"
-              clip-rule="evenodd"
-            />
-          </svg>
-        </button>
-      </div>
-    </div>
-  </div>
-</template>
-
-<script>
-import { Form, Field, ErrorMessage } from 'vee-validate';
-import * as yup from 'yup';
-import Swal from 'sweetalert2';
-import apiLogin from '@/services/apiLogin';
-
-export default {
-  components: {
-    Form,
-    Field,
-    ErrorMessage,
-  },
-  data() {
-    return {
-      cedula: '',
-      codigo: '',
-      codigoSolicitado: false,
-      loading: false,
-      errorMessage: '',
-      successMessage: '',
-      tiempoRestante: 0,
-      timer: null,
-      correoDestino: '', // Para mostrar a dónde se envió
-      
-      loginSchema: yup.object({
-        cedula: yup.string()
-          .required('La cédula es obligatoria')
-          .length(10, 'La cédula debe tener 10 dígitos')
-          .matches(/^\d+$/, 'La cédula debe contener solo números'),
-        codigo: yup.string()
-          .when('codigoSolicitado', {
-            is: true,
-            then: yup.string()
-              .required('El código es obligatorio')
-              .length(6, 'El código debe tener 6 dígitos')
-              .matches(/^\d+$/, 'El código debe contener solo números')
-          })
-      }),
-    };
-  },
-  computed: {
-    cedulaValida() {
-      return this.cedula && this.cedula.length === 10 && /^\d+$/.test(this.cedula);
-    },
-    codigoValido() {
-      return this.codigo && this.codigo.length === 6 && /^\d+$/.test(this.codigo);
-    }
-  },
-  methods: {
-    async solicitarCodigo() {
-  if (!this.cedulaValida) {
-    this.errorMessage = 'Por favor ingrese una cédula válida de 10 dígitos';
-    return;
+// Paso 1: Solicitar código (se muestra automáticamente)
+const solicitarCodigo = async () => {
+  if (!cedulaValida()) {
+    errorMessage.value = 'Cédula inválida (10 dígitos)'
+    return
   }
 
-  this.loading = true;
-  this.errorMessage = '';
-  this.successMessage = '';
+  isLoading.value = true
+  errorMessage.value = ''
 
   try {
-    console.log('🔐 [LOGIN] Solicitando código para cédula:', this.cedula);
+    const res = await authService.solicitarCodigo(cedula.value, selectedItem.value.id)
     
-    const response = await apiLogin.post('/api/login/auth/solicitar-codigo', {
-      cedula: this.cedula
-    });
-
-    console.log('📧 [LOGIN] Respuesta recibida:', response.data);
-
-    if (response.data.success) {
-      this.codigoSolicitado = true;
-      this.successMessage = response.data.mensaje;
-
-      // ✅ NUEVO: Si el backend devuelve el código (modo DEV), ¡muestra!
-      if (response.data.codigo) {
-        this.codigo = response.data.codigo; // Auto-rellenar campo
-        this.iniciarTemporizador(60); // 1 minuto = 60 segundos
-        
-        // Mostrar código en un modal atractivo
-        Swal.fire({
-          title: '<span class="text-green-600">🔐 Código de Acceso</span>',
-          html: `
-            <div class="text-center p-4">
-              <p class="text-gray-600 mb-3">Tu código para iniciar sesión:</p>
-              <div id="codigo-container" class="inline-block px-6 py-3 bg-blue-50 border-2 border-blue-200 rounded-lg mb-4">
-                <span id="codigo-display" class="text-3xl font-bold tracking-widest text-blue-800">${response.data.codigo}</span>
-              </div>
-              <p class="text-sm text-gray-500">Válido por <strong>1 minuto</strong></p>
-            </div>
-          `,
-          showConfirmButton: true,
-          confirmButtonText: 'Copiar y Continuar',
-          confirmButtonColor: '#2563eb',
-          didOpen: () => {
-            // Auto-copiar al portapapeles (seguro, solo si está visible)
-            const codigoElement = document.getElementById('codigo-display');
-            if (codigoElement) {
-              navigator.clipboard.writeText(response.data.codigo)
-                .then(() => {
-                  // Efecto visual de "copiado"
-                  codigoElement.textContent = '✓ Copiado';
-                  codigoElement.className = 'text-2xl font-bold text-green-600';
-                  setTimeout(() => {
-                    codigoElement.textContent = response.data.codigo;
-                    codigoElement.className = 'text-3xl font-bold tracking-widest text-blue-800';
-                  }, 800);
-                })
-                .catch(err => console.warn('⚠️ No se pudo copiar automáticamente:', err));
-            }
-          }
-        }).then((result) => {
-          if (result.isConfirmed) {
-            // El campo `this.codigo` ya está rellenado → foco automático
-            this.$nextTick(() => {
-              const codigoInput = document.getElementById('codigo');
-              if (codigoInput) codigoInput.focus();
-            });
-          }
-        });
-
-      } else {
-        // Modo producción: sin código visible → comportamiento original
-        this.iniciarTemporizador(60); // 1 minuto también aquí (consistencia)
-        Swal.fire({
-          title: 'Código Generado',
-          html: `<p>Se ha generado un código para tu acceso.<br>
-                 <small class="text-gray-600">En entorno de desarrollo, lo verías aquí.</small></p>`,
-          icon: 'info',
-          timer: 3000,
-          showConfirmButton: false,
-        });
+    if (res.success) {
+      codigoRecibido.value = res.codigo || res.code || ''
+      // Auto-completar el código
+      if (codigoRecibido.value) {
+        codigo.value = codigoRecibido.value
       }
-
+      step.value = 'codigo'
+      await nextTick()
+      codigoInput.value?.focus()
     } else {
-      this.errorMessage = response.data.mensaje || 'Error al solicitar código';
-      Swal.fire({
-        title: 'Error',
-        text: this.errorMessage,
-        icon: 'error'
-      });
+      errorMessage.value = res.mensaje || res.message || 'Error al solicitar el código'
     }
-  } catch (err) {
-    console.error('💥 [LOGIN] Error completo:', err);
-    console.error('📡 [LOGIN] Response error:', err.response);
-    
-    this.errorMessage = err.response?.data?.detail || err.response?.data?.message || err.message || 'Error al solicitar código';
-    
-    Swal.fire({
-      title: 'Error',
-      text: this.errorMessage,
-      icon: 'error'
-    });
+  } catch (error) {
+    errorMessage.value = 'Error de conexión'
   } finally {
-    this.loading = false;
+    isLoading.value = false
   }
-},
+}
 
-    extraerCorreoDelMensaje(mensaje) {
-      // Extraer dirección de correo del mensaje
-      const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
-      const match = mensaje.match(emailRegex);
-      return match ? match[0] : '';
-    },
+// Paso 2: Verificar código
+const verificarCodigo = async () => {
+  if (!codigoValido()) {
+    errorMessage.value = 'Código inválido (6 dígitos)'
+    return
+  }
 
-    async reenviarCodigo() {
-      this.loading = true;
-      this.errorMessage = '';
-      
-      try {
-        console.log('🔄 [LOGIN] Reenviando código por correo para cédula:', this.cedula);
-        
-        const response = await apiLogin.post('/api/login/auth/solicitar-codigo', {
-          cedula: this.cedula
-        });
+  isLoading.value = true
+  errorMessage.value = ''
 
-        if (response.data.success) {
-          this.successMessage = 'Se ha reenviado el código a tu correo electrónico';
-          this.iniciarTemporizador(600);
-          this.codigo = '';
-          
-          Swal.fire({
-            title: 'Código Reenviado',
-            html: `Se ha enviado un nuevo código a tu correo electrónico<br>
-                  <small class="text-gray-600">${this.correoDestino || 'Revisa tu bandeja de entrada'}</small>`,
-            icon: 'success',
-            timer: 3000,
-            showConfirmButton: false,
-          });
-        } else {
-          this.errorMessage = response.data.mensaje || 'Error al reenviar código';
-        }
-      } catch (err) {
-        this.errorMessage = err.response?.data?.detail || 'Error al reenviar código';
-      } finally {
-        this.loading = false;
+  try {
+    const res = await authService.verificarCodigo(cedula.value, codigo.value)
+    
+    if (res.success) {
+      const requiereTotp = res.requiere_totp || res.requires_totp || false
+      if (requiereTotp) {
+        // Tiene TOTP configurado
+        sessionCode.value = res.session_code || res.sessionCode || ''
+        step.value = 'totp'
+        codigoTOTP.value = ''
+        await nextTick()
+        totpInput.value?.focus()
+      } else {
+        // Login directo
+        await loginExitoso(res)
       }
-    },
-
-    async handleLogin(values) {
-      this.loading = true;
-      this.errorMessage = '';
-
-      try {
-        const response = await apiLogin.post('/api/login/auth/verificar-codigo', {
-          cedula: this.cedula,
-          codigo: this.codigo
-        });
-
-        if (response.data.success) {
-          const userData = response.data.user;
-          const token = response.data.token;
-          
-          console.log('🔍 [LOGIN] Datos recibidos del backend:', userData);
-          console.log('🔍 [LOGIN] partida recibida:', userData.partida);
-          console.log('🔍 [LOGIN] modulos recibidos:', userData.modulos);
-
-          // Construir userInfo con todos los campos necesarios
-          const userInfo = {
-            empl_id: userData.empl_id,
-            nombre: userData.nombre,
-            apellido: userData.apellido,
-            cedula: userData.cedula,
-            username: userData.username || userData.cedula,
-            correo: userData.correo,
-            departamento: userData.departamento,
-            rol_sistema: userData.rol_sistema || 'USER',
-            modulos: userData.modulos || [],
-            depa_id: userData.depa_id,
-            dep_depa_id: userData.dep_depa_id,
-            dep_nivel: userData.dep_nivel,
-            partida: userData.partida || 'NO',
-            codigo_jde: userData.codigo_jde || null
-          };
-
-          // Guardar token y datos de usuario
-          localStorage.setItem('user_token', token);
-          localStorage.setItem('user', JSON.stringify(userInfo));
-          localStorage.setItem('empl_id', userData.empl_id);
-
-          console.log('✅ [LOGIN] Usuario guardado en localStorage:', userInfo);
-          
-          Swal.fire({
-            title: '¡Bienvenido!',
-            html: `<div class="text-center">
-                    <p class="text-lg font-semibold mb-2">Hola ${userData.nombre} ${userData.apellido}</p>
-                    <p class="text-sm text-gray-600">Acceso exitoso vía correo electrónico</p>
-                  </div>`,
-            icon: 'success',
-            timer: 1500,
-            showConfirmButton: false,
-          }).then(() => {
-            try {
-              this.redirigirSegunModulos(userData.modulos);
-            } catch (error) {
-              console.error('💥 [LOGIN] Error en redirección:', error);
-              this.$router.push('/seleccionar-modulo');
-            }
-          });
-
-        } else {
-          this.errorMessage = response.data.mensaje || 'Error al verificar código';
-          Swal.fire({
-            title: 'Error',
-            text: this.errorMessage,
-            icon: 'error'
-          });
-        }
-      } catch (err) {
-        console.error('💥 [LOGIN] Error verificación:', err);
-        this.errorMessage = err.response?.data?.detail || err.response?.data?.message || err.message || 'Error al verificar código';
-        
-        Swal.fire({
-          title: 'Error',
-          text: this.errorMessage,
-          icon: 'error'
-        });
-      } finally {
-        this.loading = false;
-      }  
-    },
-
-    redirigirSegunModulos(modulos) {
-      console.log('🔄 [LOGIN] Redirigiendo según módulos:', modulos);
-      
-      if (!modulos || modulos.length === 0) {
-          console.log('⚠️ [LOGIN] No hay módulos, redirigiendo a selección');
-          this.$router.push('/seleccionar-modulo');
-          return;
-      }
-
-      if (modulos.length > 1) {
-          console.log('🔄 [LOGIN] Múltiples módulos, redirigiendo a selección');
-          this.$router.push('/seleccionar-modulo');
-          return;
-      }
-
-      // Solo un módulo disponible
-      const modulo = modulos[0];
-      console.log('🎯 [LOGIN] Un solo módulo, redirigiendo directamente:', modulo.nombre);
-      
-      // Guardar el módulo seleccionado
-      localStorage.setItem("modulo_seleccionado", JSON.stringify(modulo));
-      
-      setTimeout(() => {
-          this.redirigirPorModulo(modulo);
-      }, 100);
-    },
-
-    redirigirPorModulo(modulo) {
-        console.log('🎯 [LOGIN] Redirigiendo por módulo:', modulo.nombre);        
-        
-        try {
-            const rutas = {
-                'TTHH ENFERMERIA': { name: 'Talento' },
-                'TALENTO HUMANO': { name: 'Talento' },
-                'HGDZ': { name: 'Hospital' },
-                'SISTEMA': { name: 'Sistema' },
-                'GESTION DE RED': { name: 'gestion-red' },
-                'PLANIFICACION': { name: 'planificacion' },
-                'TTHH SUBDIRECCION': { name: 'subdireccion' },
-                'TEST': { name: 'test' }
-            };        
-            
-            const ruta = rutas[modulo.nombre.toUpperCase()] || { name: 'SeleccionarModulo' };        
-            console.log('🔄 [LOGIN] Redirigiendo a:', ruta.name);
-            
-            if (this.$router.hasRoute(ruta.name)) {
-                this.$router.push(ruta);
-                console.log('✅ [LOGIN] Redirección exitosa a:', ruta.name);
-            } else {
-                console.error('❌ [LOGIN] Ruta no encontrada:', ruta.name);
-                this.$router.push('/seleccionar-modulo');
-            }
-        } catch (error) {
-            console.error('💥 [LOGIN] Error en redirección:', error);
-            this.$router.push('/seleccionar-modulo');
-        }
-    },
-
-    iniciarTemporizador(segundos) {
-      this.tiempoRestante = segundos;
-      
-      if (this.timer) {
-        clearInterval(this.timer);
-      }
-      
-      this.timer = setInterval(() => {
-        this.tiempoRestante--;
-        
-        if (this.tiempoRestante <= 0) {
-          clearInterval(this.timer);
-          this.timer = null;
-          this.successMessage = 'El código ha expirado. Solicita uno nuevo.';
-        }
-      }, 1000);
-    },
-
-    formatTiempo(segundos) {
-      const mins = Math.floor(segundos / 60);
-      const secs = segundos % 60;
-      return `${mins}:${secs.toString().padStart(2, '0')}`;
-    },
-
-    goToReset() {
-      this.$router.push('/reset-password-request');
-    },
-
-    goToHome() {
-      this.$router.push('/');
+    } else {
+      errorMessage.value = res.mensaje || res.message || 'Código incorrecto'
     }
-  },
+  } catch (error) {
+    errorMessage.value = 'Error verificando código'
+  } finally {
+    isLoading.value = false
+  }
+}
+
+// Paso 3: Verificar TOTP
+const verificarTOTP = async () => {
+  if (!codigoTOTPValido()) {
+    errorMessage.value = 'Código TOTP inválido (6 dígitos)'
+    return
+  }
+
+  isLoading.value = true
+  errorMessage.value = ''
+
+  try {
+    const res = await authService.verificarTOTP(cedula.value, codigoTOTP.value, sessionCode.value)
+    
+    if (res.success) {
+      await loginExitoso(res)
+    } else {
+      errorMessage.value = res.mensaje || res.message || 'Código TOTP incorrecto'
+    }
+  } catch (error) {
+    errorMessage.value = 'Error verificando TOTP'
+  } finally {
+    isLoading.value = false
+  }
+}
+
+// Login exitoso
+const loginExitoso = async (response) => {
+  const user = response.user || response.usuario || response.data?.user || JSON.parse(localStorage.getItem('auth_user') || 'null')
+  const token = response.token || response.data?.token || localStorage.getItem('auth_token')
+
+  console.log('=== LOGIN EXITOSO ===')
+  console.log('Usuario:', user?.nombre || 'Usuario', user?.apellido || '')
+  console.log('Módulos:', user?.modulos?.length || 0)
+  console.log('Rol:', user?.rol_sistema)
   
-  beforeUnmount() {
-    if (this.timer) {
-      clearInterval(this.timer);
-    }
+  if (user) {
+    localStorage.setItem('auth_user', JSON.stringify(user))
+    localStorage.setItem('user', JSON.stringify(user))
   }
-};
+  if (token) {
+    localStorage.setItem('auth_token', token)
+    localStorage.setItem('user_token', token)
+  }
+  
+  await Swal.fire({
+    title: '¡Bienvenido!',
+    text: `${user?.nombre || 'Usuario'} ${user?.apellido || ''}`,
+    icon: 'success',
+    timer: 1500,
+    showConfirmButton: false
+  })
+  
+  closeModal()
+  // Todos los usuarios van a seleccionar módulo
+  router.push('/seleccionar-modulo')
+}
+
+// Configurar TOTP (cuando no está configurado)
+const iniciarConfiguracionTOTP = async () => {
+  isLoading.value = true
+  try {
+    const res = await authService.iniciarConfiguracionTOTP(cedula.value)
+    if (res.success) {
+      await Swal.fire({
+        title: 'Configurar Autenticador',
+        html: `
+          <div class="text-center">
+            <img src="data:image/png;base64,${res.qr}" style="width:200px;margin:10px auto;border:1px solid #ddd;border-radius:8px;padding:8px">
+            <p class="text-sm text-gray-600 mb-2">O ingrese manualmente:</p>
+            <code class="bg-gray-100 px-3 py-2 rounded text-sm font-mono">${res.secreto}</code>
+            <p class="text-xs text-gray-500 mt-3">Escanee el código QR con Google Authenticator o Authy</p>
+          </div>
+        `,
+        input: 'text',
+        inputPlaceholder: 'Código de 6 dígitos',
+        inputLabel: 'Código de verificación',
+        confirmButtonText: 'Activar',
+        showCancelButton: true,
+        width: '400px'
+      }).then(async (result) => {
+        if (result.isConfirmed && result.value) {
+          const confirmRes = await authService.confirmarConfiguracionTOTP(cedula.value, result.value)
+          if (confirmRes.success) {
+            await Swal.fire('Éxito', 'Autenticador configurado correctamente', 'success')
+            // Volver al paso de TOTP para iniciar sesión
+            step.value = 'totp'
+            codigoTOTP.value = ''
+            await nextTick()
+            totpInput.value?.focus()
+          } else {
+            Swal.fire('Error', confirmRes.mensaje, 'error')
+          }
+        }
+      })
+    }
+  } catch (error) {
+    errorMessage.value = 'Error en configuración'
+  } finally {
+    isLoading.value = false
+  }
+}
 </script>
 
-<style scoped>
-/* Estilos específicos para el login */
-::v-deep input:disabled {
-  background-color: #f3f4f6;
-  cursor: not-allowed;
-}
+<template>
+  <main class="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
+    <div class="container mx-auto px-4 py-12">
+      <div class="text-center mb-12">
+        <h1 class="text-4xl font-bold text-indigo-800 mb-2">Hospital General</h1>
+        <p class="text-gray-600">Dr. Gustavo Dominguez Zambrano</p>
+        <p class="text-sm text-gray-500 mt-4">Seleccione su tipo de acceso</p>
+      </div>
 
-::v-deep .border-b-2:focus {
-  border-color: #3b82f6;
-  transition: border-color 0.3s ease;
-}
+      <div class="grid grid-cols-2 md:grid-cols-3 gap-4 max-w-4xl mx-auto">
+        <button
+          v-for="item in reportItems"
+          :key="item.id"
+          @click="openModal(item)"
+          class="bg-white p-6 rounded-xl shadow-md hover:shadow-lg hover:bg-blue-50 transition-all text-center"
+        >
+          <div class="text-3xl mb-2">🔐</div>
+          <div class="font-semibold">{{ item.label }}</div>
+        </button>
+      </div>
 
-::v-deep button:disabled {
-  opacity: 0.6;
-}
-</style>
+      <!-- Modal -->
+      <div v-if="showModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
+          
+          <!-- Paso 1: Cédula -->
+          <div v-if="step === 'cedula'">
+            <h3 class="text-xl font-bold text-center mb-4">Acceso {{ selectedItem?.label }}</h3>
+            <input
+              ref="cedulaInput"
+              v-model="cedula"
+              type="text"
+              maxlength="10"
+              placeholder="Cédula (10 dígitos)"
+              class="w-full p-3 border rounded-lg text-center text-2xl font-mono mb-4"
+              @keyup.enter="solicitarCodigo"
+            />
+            <p v-if="errorMessage" class="text-red-500 text-sm text-center mb-4">{{ errorMessage }}</p>
+            <div class="flex gap-3">
+              <button @click="closeModal" class="flex-1 px-4 py-2 border rounded-lg hover:bg-gray-50">Cancelar</button>
+              <button @click="solicitarCodigo" :disabled="isLoading" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
+                {{ isLoading ? 'Cargando...' : 'Continuar' }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Paso 2: Código de verificación (se autocompleta) -->
+          <div v-if="step === 'codigo'">
+            <h3 class="text-xl font-bold text-center mb-2">Código de Verificación</h3>
+            <p class="text-center text-gray-500 text-sm mb-4">Ingrese el código de 6 dígitos</p>
+            <input
+              ref="codigoInput"
+              v-model="codigo"
+              type="text"
+              maxlength="6"
+              placeholder="••••••"
+              class="w-full p-3 border rounded-lg text-center text-2xl font-mono tracking-widest mb-4"
+              :class="{ 'bg-green-50': codigoRecibido }"
+              @keyup.enter="verificarCodigo"
+            />
+            <p v-if="codigoRecibido" class="text-center text-xs text-green-600 mb-2">
+              Código: {{ codigoRecibido }}
+            </p>
+            <p v-if="errorMessage" class="text-red-500 text-sm text-center mb-4">{{ errorMessage }}</p>
+            <div class="flex gap-3">
+              <button @click="step = 'cedula'" class="flex-1 px-4 py-2 border rounded-lg hover:bg-gray-50">Volver</button>
+              <button @click="verificarCodigo" :disabled="isLoading || !codigoValido()" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
+                {{ isLoading ? 'Verificando...' : 'Verificar' }}
+              </button>
+            </div>
+            <button @click="solicitarCodigo" class="w-full mt-3 text-sm text-blue-600 hover:underline">Reenviar código</button>
+          </div>
+
+          <!-- Paso 3: TOTP -->
+          <div v-if="step === 'totp'">
+            <h3 class="text-xl font-bold text-center mb-2">Autenticación de Dos Factores</h3>
+            <p class="text-center text-gray-500 text-sm mb-4">Ingrese el código de Google Authenticator</p>
+            <input
+              ref="totpInput"
+              v-model="codigoTOTP"
+              type="text"
+              maxlength="6"
+              placeholder="••••••"
+              class="w-full p-3 border rounded-lg text-center text-2xl font-mono tracking-widest mb-4"
+              @keyup.enter="verificarTOTP"
+            />
+            <p v-if="errorMessage" class="text-red-500 text-sm text-center mb-4">{{ errorMessage }}</p>
+            <div class="flex gap-3">
+              <button @click="step = 'codigo'" class="flex-1 px-4 py-2 border rounded-lg hover:bg-gray-50">Volver</button>
+              <button @click="verificarTOTP" :disabled="isLoading || !codigoTOTPValido()" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
+                {{ isLoading ? 'Verificando...' : 'Acceder' }}
+              </button>
+            </div>
+            <button @click="iniciarConfiguracionTOTP" class="w-full mt-3 text-sm text-gray-500 hover:text-blue-600">
+              Configurar autenticador
+            </button>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </main>
+</template>

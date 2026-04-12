@@ -1,17 +1,17 @@
-// src/routers/index.js
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/Login/LoginView.vue'
 import ResetPasswordView from '../views/Login/ResetPasswordView.vue'
 import SeleccionarModuloView from '../views/Login/SeleccionarModulo.vue'
 import TalentoView from '../views/Talento/TalentoView.vue'
+import TalentoHod from '../views/Talento/TalentoHod.vue'
 import SistemaView from '../views/Sistema/SistemaView.vue'
+import UserManagement from '../components/Sistema/UserManagement.vue'
+import ConfirmAccount from '../views/Login/ConfirmAccount.vue'
+import PanelPermisos from '../views/Sistema/PanelPermisos.vue'
+import TOTPConfig from '../views/Sistema/TOTPConfig.vue'
 
-import UserManagement from '../components/Sistema/UserManagement.vue';
-import ConfirmAccount from '../views/Login/ConfirmAccount.vue';
-import { userHasAccessToRoute } from '../utils/modulePermissions'
-
-import { RolePermissions } from '@/utils/rolePermissions';
+import { RolePermissions } from '@/utils/rolePermissions'
 
 const routes = [
   {
@@ -40,241 +40,322 @@ const routes = [
     name: 'SeleccionarModulo',
     component: SeleccionarModuloView
   },
-  // ✅ NUEVA RUTA PARA SESIONES ACTIVAS
   {
     path: '/sesiones-activas',
     name: 'SesionesActivas',
-    component: () => import('../components/SesionesActivas.vue'), // Asegúrate de crear este archivo
-    meta: { 
-      requiresAuth: true,
-      title: 'Sesiones Activas'
-    }
+    component: () => import('../components/SesionesActivas.vue'),
+    meta: { requiresAuth: true }
   },
   {
-    path: '/talento-humano',
-    name: 'Talento',
-    component: TalentoView,
-    children: [
-      // ... (rutas existentes igual)
-      {
-        path: 'reporte-asistencias',
-        name: 'ReporteAsistencias',
-        component: () => import('../components/Talento/Reportes/ReporteAsistencias.vue'),
-        props: true
-      },
-      {
-        path: 'reporte-asistencias-dep',
-        name: 'ReporteAsistenciasDep',
-        component: () => import('../components/Talento/Reportes/ReporteAsistenciasDep.vue'),
-        props: true
-      },
-      {
-        path: 'consolidado1',
-        component: () => import('../components/Talento/Reportes/Consolidado1Comp.vue'),
-      },
-      {
-        path: 'reporte-faltas',
-        name: 'ReporteFaltas',
-        component: () => import('../components/Talento/Reportes/xxx-FaltasReporte.vue'),
-        props: true
-      },      
-      {
-        path: 'atrasos',
-        component: () => import('../components/Talento/Reportes/AtrasosComp.vue'),
-      },
-      {
-        path: 'faltas',
-        component: () => import('../components/Talento/Reportes/FaltasComp.vue'),
-      },
-      {
-        path: 'planificacion',
-        component: () => import('../components/Talento/Reportes/PlanificacionComp.vue'),
-      },
-      {
-        path: 'vacaciones',
-        component: () => import('../components/Talento/Reportes/VacacionesComp.vue'),
-      },
-      {
-        path: 'horas-extras',
-        component: () => import('../components/Talento/Reportes/HorasextrasComp.vue'),
-      },
-      {
-        path: 'solicitudes',
-        component: () => import('../components/Talento/Solicitudes/SolicitudesCalendario.vue'),
-      },
-      {
-        path: 'solicitudes-tabla',
-        component: () => import('../components/Talento/Solicitudes/SolicitudesTabla.vue'),
-      },
-      {
-        path: 'asistencia',
-        component: () => import('../components/Talento/Reportes/ReporteHorariosTabla.vue'),
-      },
-      {
-        path: 'usuarios',
-        component: () => import('../components/Talento/Reportes/UsuariosComp.vue'),
-      },
-      {
-        path: 'reporte-horarios',
-        name: 'ReporteHorarios',
-        component: () => import('../components/Talento/Reportes/HorariosComp.vue'),
-        props: true
-      },
-      {
-        path: 'reporte-horario',
-        name: 'ReporteHorario',
-        component: () => import('../components/Talento/Reportes/Horario.vue'),
-        props: true
-      },
-      {
-        path: 'reporte-usuario',
-        name: 'ReporteUsuario',
-        component: () => import('../components/Talento/Reportes/UsuarioEmpleado.vue'),
-        props: true
-      },    
-    ]
+    path: '/confirmar-cuenta/:token',
+    name: 'ConfirmAccount',
+    component: ConfirmAccount,
+    props: true
   },
-
-  {
-    path: '/hospital',
-    name: 'Hospital',  // ✅ Este nombre debe coincidir
-    component: () => import('../views/Hgdz/HgdzView.vue'),
-    meta: { 
-      requiresAuth: true,
-      module: 'HGDZ'
-    },
-    children: [
-      {
-        path: '',
-        name: 'HospitalDashboard',
-        component: () => import('../views/Hgdz/HgdzView.vue')
-      },
-      {
-        path: 'reporte-falta',
-        name: 'ReporteFaltaHgdz',
-        component: () => import('../components/Hgdz/Reportes/FaltasReporte.vue')
-      }
-      // ... más rutas
-    ]
-  },
-
+  
+  // ============================================================
+  // MÓDULO SISTEMA
+  // ============================================================
   {
     path: '/sistema',
     name: 'Sistema',
     component: SistemaView,
+    meta: { requiresAuth: true, modulo: 'SISTEMA' },
     children: [
+      {
+        path: '',
+        name: 'SistemaDashboard',
+        component: () => import('../views/Sistema/Dashboard.vue'),
+        meta: { requiresAuth: true }
+      },
       {
         path: 'usuarios',
         name: 'UserManagement',
-        component: UserManagement
+        component: UserManagement,
+        meta: { requiresAuth: true, permiso: 'USUARIOS_VER' }
       },
       {
-        path: 'confirm-account/:token',
-        name: 'ConfirmAccount',
-        component: ConfirmAccount
+        path: 'usuarios/crear',
+        name: 'CrearUsuario',
+        component: () => import('../components/Sistema/CrearUsuario.vue'),
+        meta: { requiresAuth: true, permiso: 'USUARIOS_CREAR' }
       },
       {
-        path: 'modulos',
-        component: () => import('../components/Sistema/ModulosView.vue'),
+        path: 'usuarios/editar/:id',
+        name: 'EditarUsuario',
+        component: () => import('../components/Sistema/EditarUsuario.vue'),
+        meta: { requiresAuth: true, permiso: 'USUARIOS_EDITAR' }
+      },
+      {
+        path: 'permisos',
+        name: 'PanelPermisos',
+        component: PanelPermisos,
+        meta: { requiresAuth: true, permiso: 'USUARIOS_ASIGNAR_PERMISO' }
+      },
+      {
+        path: 'totp-config',
+        name: 'TOTPConfig',
+        component: TOTPConfig,
+        meta: { requiresAuth: true }
+      },
+      {
+        path: 'logs',
+        name: 'LogsSistema',
+        component: () => import('../views/Sistema/LogsView.vue'),
+        meta: { requiresAuth: true, permiso: 'SISTEMA_VER_LOGS' }
+      },
+      {
+        path: 'configuracion',
+        name: 'ConfiguracionSistema',
+        component: () => import('../views/Sistema/ConfiguracionView.vue'),
+        meta: { requiresAuth: true, permiso: 'SISTEMA_CONFIGURAR' }
       }
     ]
   },
+
+  // ============================================================
+  // MÓDULO TALENTO HUMANO
+  // ============================================================
+  {
+    path: '/talento-humano',
+    name: 'Talento',
+    component: TalentoView,
+    meta: { requiresAuth: true, modulo: 'TTHH' },
+    children: [
+      // Reportes de Asistencias
+      {
+        path: 'asistencia-individual',
+        name: 'AsistenciaIndividual',
+        component: () => import('../components/Talento/Reportes/ReporteAsistencias.vue'),
+        meta: { requiresAuth: true, permiso: 'REPORTES_VER' }
+      },
+      {
+        path: 'asistencia-departamento',
+        name: 'AsistenciaDepartamento',
+        component: () => import('../components/Talento/Reportes/ReporteAsistenciasDep.vue'),
+        meta: { requiresAuth: true, permiso: 'REPORTES_VER' }
+      },
+      {
+        path: 'asistencia-hgdz',
+        name: 'AsistenciaHGDZ',
+        component: () => import('../components/Talento/Reportes/ReporteHorariosTabla.vue'),
+        meta: { requiresAuth: true, permiso: 'REPORTES_VER' }
+      },
+      // Atrasos
+      {
+        path: 'atrasos',
+        name: 'Atrasos',
+        component: () => import('../components/Talento/Reportes/AtrasosComp.vue'),
+        meta: { requiresAuth: true, permiso: 'REPORTES_VER' }
+      },
+      {
+        path: 'atrasos-individual',
+        name: 'AtrasosIndividual',
+        component: () => import('../components/Talento/Reportes/AtrasosHosp.vue'),
+        meta: { requiresAuth: true, permiso: 'REPORTES_VER' }
+      },
+      // Faltas
+      {
+        path: 'faltas',
+        name: 'Faltas',
+        component: () => import('../components/Talento/Main/FaltasReporte.vue'),
+        meta: { requiresAuth: true, permiso: 'FALTAS_VER' }
+      },
+      {
+        path: 'faltas-departamento',
+        name: 'FaltasDepartamento',
+        component: () => import('../components/Talento/Main/FaltasDepartamento.vue'),
+        meta: { requiresAuth: true, permiso: 'FALTAS_VER_DEPARTAMENTO' }
+      },
+      {
+        path: 'mis-justificaciones',
+        name: 'MisJustificaciones',
+        component: () => import('../components/Talento/Main/MisJustificaciones.vue'),
+        meta: { requiresAuth: true }
+      },
+      {
+        path: 'todas-justificaciones',
+        name: 'TodasJustificaciones',
+        component: () => import('../components/Talento/Main/TodasJustificaciones.vue'),
+        meta: { requiresAuth: true, permiso: 'FALTAS_VER_TODAS' }
+      },
+      // Horarios
+      {
+        path: 'planificacion',
+        name: 'Planificacion',
+        component: () => import('../components/Talento/Reportes/PlanificacionComp.vue'),
+        meta: { requiresAuth: true, permiso: 'HORARIOS_VER' }
+      },
+      // Horas Extras
+      {
+        path: 'horas-extras',
+        name: 'HorasExtras',
+        component: () => import('../components/Talento/Reportes/HorasextrasComp.vue'),
+        meta: { requiresAuth: true, permiso: 'REPORTES_VER' }
+      },
+      {
+        path: 'vacaciones',
+        name: 'Vacaciones',
+        component: () => import('../components/Talento/Main/VacacionesReporte.vue'),
+        meta: { requiresAuth: true, permiso: 'REPORTES_VER' }
+      },
+      // Solicitudes
+      {
+        path: 'solicitudes',
+        name: 'Solicitudes',
+        component: () => import('../components/Talento/Solicitudes/SolicitudesCalendario.vue'),
+        meta: { requiresAuth: true, permiso: 'SOLICITUDES_VER' }
+      },
+      // Usuarios (solo para admins)
+      {
+        path: 'usuarios',
+        name: 'UsuariosTalento',
+        component: () => import('../components/Talento/Reportes/UsuariosComp.vue'),
+        meta: { requiresAuth: true, permiso: 'USUARIOS_VER' }
+      },
+      {
+        path: 'reportes/consolidado',
+        name: 'ReporteConsolidado',
+        component: () => import('../components/Talento/Reportes/Consolidado1Comp.vue'),
+        meta: { requiresAuth: true, permiso: 'REPORTES_VER' }
+      },
+      {
+        path: 'permisos-panel',
+        name: 'PanelPermisosTalento',
+        component: () => import('../views/Sistema/PanelPermisos.vue'),
+        meta: { requiresAuth: true, permiso: 'REPORTES_VER' }
+      }
+    ]
+  },
+
+  // ============================================================
+  // MÓDULO TALENTO HOD (Vista para jefes)
+  // ============================================================
+  {
+    path: '/talento-hod',
+    name: 'TalentoHod',
+    component: TalentoHod,
+    meta: { requiresAuth: true, modulo: 'TTHH', roles: ['HOD', 'SUPER_HOD'] },
+    children: [
+      // {
+      //   path: '',
+      //   name: 'HodDashboard',
+      //   component: () => import('../components/Talento/Hod/HodDashboard.vue'),
+      //   meta: { requiresAuth: true }
+      // },
+      // {
+      //   path: 'mi-equipo',
+      //   name: 'MiEquipo',
+      //   component: () => import('../components/Talento/Hod/MiEquipo.vue'),
+      //   meta: { requiresAuth: true }
+      // },
+      // {
+      //   path: 'faltas-equipo',
+      //   name: 'FaltasEquipo',
+      //   component: () => import('../components/Talento/Hod/FaltasEquipo.vue'),
+      //   meta: { requiresAuth: true, permiso: 'FALTAS_VER_DEPARTAMENTO' }
+      // },
+      // {
+      //   path: 'solicitudes-equipo',
+      //   name: 'SolicitudesEquipo',
+      //   component: () => import('../components/Talento/Hod/SolicitudesEquipo.vue'),
+      //   meta: { requiresAuth: true, permiso: 'SOLICITUDES_APROBAR' }
+      // },
+      // {
+      //   path: 'horarios-equipo',
+      //   name: 'HorariosEquipo',
+      //   component: () => import('../components/Talento/Hod/HorariosEquipo.vue'),
+      //   meta: { requiresAuth: true, permiso: 'HORARIOS_VER_DEPARTAMENTO' }
+      // }
+    ]
+  }
 ]
 
 const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
+  history: createWebHistory(),
   routes
 })
 
-router.beforeEach((to, from, next) => {
-  const publicPaths = [
-    '/', 
-    '/login', 
-    '/reset-password-request',
-    '/reset-password/:token',
-    '/confirm-account/:token'
-  ];  
+// Función para verificar permisos
 
-  // Verificar si es una ruta pública
-  const isPublic = publicPaths.some(path => {
-    if (path.includes(':')) {
-      const pathRegex = new RegExp('^' + path.replace(/:\w+/g, '\\w+') + '$');
-      return pathRegex.test(to.path);
-    }
-    return to.path === path;
-  });
-
-  const user = localStorage.getItem('user');
-  const modulo = localStorage.getItem('modulo_seleccionado');
-
-  // 1. Si no hay usuario y no es ruta pública → login
-  if (!user && !isPublic) {
-    return next('/login');
+// index.js - Función tienePermiso (MEJORADA)
+function tienePermiso(permisoCodigo) {
+  const user = JSON.parse(localStorage.getItem('auth_user') || localStorage.getItem('user') || '{}')
+  const permisosUsuario = user.permisos || []
+  const rol = user.rol_sistema || 'USER'
+  
+  // ✅ SUPER_ADMIN tiene todos los permisos
+  if (rol === 'SUPER_ADMIN') return true
+  
+  // ✅ ADMIN tiene acceso a todas las rutas de gestión del sistema
+  if (rol === 'ADMIN') {
+    return true
   }
-
-  // 2. ✅ PERMITIR SIEMPRE ACCESO A SELECCIÓN DE MÓDULO SI HAY USUARIO
-  if (user && to.path === '/seleccionar-modulo') {
-    return next();
-  }
-
-  // 3. Si hay usuario pero no módulo seleccionado → selección de módulo
-  if (user && !modulo && to.path !== '/seleccionar-modulo') {
-    return next('/seleccionar-modulo');
-  }
-
-  // 4. Si es ruta pública y tiene usuario+modulo, redirigir al dashboard correspondiente
-  if (isPublic && user && modulo) {
-    const moduloData = JSON.parse(modulo);
-    const rutaDefault = obtenerRutaPorModulo(moduloData);
-    if (to.name !== rutaDefault.name) {
-      return next(rutaDefault);
-    }
-  }
-
-  // 5. Si es ruta pública sin usuario, permitir acceso
-  if (isPublic && !user) {
-    return next();
-  }
-
-  // 6. ✅ VERIFICACIÓN DE PERMISOS (con fallback para partida undefined)
-  if (user && modulo && !isPublic) {
-    const tieneAcceso = RolePermissions.tieneAccesoARuta(to.path);
-    
-    if (!tieneAcceso) {
-      console.warn('⛔ [ROUTER] Acceso denegado a ruta:', to.path);
-      
-      const moduloData = JSON.parse(modulo);
-      const rutaDefault = obtenerRutaPorModulo(moduloData);
-      
-      // Evitar redirección infinita
-      if (to.name !== rutaDefault.name) {
-        return next(rutaDefault);
-      }
-    }
-  }
-
-  next();
-});
-
-
-
-
-
-
-
-
-// ✅ FUNCIÓN AUXILIAR PARA OBTENER RUTA POR MÓDULO
-function obtenerRutaPorModulo(moduloData) {
-  const rutasModulos = {
-    'TTHH ENFERMERIA': { name: 'Talento' },
-    'TALENTO HUMANO': { name: 'Talento' },
-    'SISTEMA': { name: 'Sistema' },
-    'GESTION DE RED': { name: 'gestion-red' },
-    'PLANIFICACION': { name: 'planificacion' },
-    'TTHH SUBDIRECCION': { name: 'subdireccion' },
-    'TEST': { name: 'test' }
-  };  
-  return rutasModulos[moduloData.nombre] || { name: 'SeleccionarModulo' };
+  
+  // Para otros roles: verificar permiso específico
+  return permisosUsuario.includes(permisoCodigo) || false
 }
+
+// Guard de rutas con verificación de permisos
+router.beforeEach((to, from, next) => {
+  const userStr = localStorage.getItem('auth_user') || localStorage.getItem('user')
+  const token = localStorage.getItem('auth_token') || localStorage.getItem('user_token')
+  const modulo = localStorage.getItem('modulo_seleccionado')
+  
+  const isAuthenticated = !!(token && userStr)
+  const user = userStr ? JSON.parse(userStr) : null
+  const userRol = user?.rol_sistema || 'USER'
+  
+  // Rutas públicas
+  const publicPaths = ['/', '/login', '/reset-password-request']
+  const isPublic = publicPaths.includes(to.path) || to.path.startsWith('/reset-password/')
+  
+  console.log('🔐 [Router]', { path: to.path, isAuthenticated, userRol, modulo: modulo ? JSON.parse(modulo).nombre : 'none' })
+  
+  // Caso 1: Ruta pública
+  if (isPublic) {
+    return next()
+  }
+  
+  // Caso 2: No autenticado
+  if (!isAuthenticated) {
+    console.log('   ⚠️ No autenticado, redirigiendo a /')
+    return next('/')
+  }
+  
+  // Caso 3: Sin módulo seleccionado (pero permitir /seleccionar-modulo y reset-password)
+  if (!modulo && to.path !== '/seleccionar-modulo' && !to.path.startsWith('/reset-password/')) {
+    console.log('   📦 Sin módulo seleccionado, redirigiendo a /seleccionar-modulo')
+    return next('/seleccionar-modulo')
+  }
+  
+  // Caso 4: Verificar permiso específico de la ruta
+  const permisoRequerido = to.meta?.permiso
+  if (permisoRequerido && !tienePermiso(permisoRequerido) && userRol !== 'SUPER_ADMIN') {
+    console.log(`   ⛔ Permiso denegado: ${permisoRequerido}`)
+    // Si está dentro del mismo módulo, ir a raíz del módulo
+    const fromModule = from.path.split('/')[1]
+    const toModule = to.path.split('/')[1]
+    if (fromModule === toModule && fromModule) {
+      return next(`/${fromModule}`)
+    }
+    return next('/')
+  }
+  
+  // Caso 5: Verificar roles específicos
+  const rolesRequeridos = to.meta?.roles
+  if (rolesRequeridos && !rolesRequeridos.includes(userRol) && userRol !== 'SUPER_ADMIN') {
+    console.log(`   ⛔ Rol no autorizado: ${userRol} (requiere ${rolesRequeridos.join(', ')})`)
+    const fromModule = from.path.split('/')[1]
+    const toModule = to.path.split('/')[1]
+    if (fromModule === toModule && fromModule) {
+      return next(`/${fromModule}`)
+    }
+    return next('/')
+  }
+  
+  console.log('   ✅ Acceso permitido')
+  next()
+})
 
 export default router

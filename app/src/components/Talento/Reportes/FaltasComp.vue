@@ -447,9 +447,7 @@
             :title="`Click para planificar ${key}`"
           >
             <!-- Indicador de click (nuevo) -->
-            <div class="absolute -top-2 -right-2 bg-blue-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-              📅
-            </div>
+            <div class="absolute -top-2 -right-2 bg-blue-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200"> 📅 </div>
             
             <div class="flex items-center justify-between gap-2">
               <div class="flex text-sm font-semibold">{{ key }}</div>

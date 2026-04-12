@@ -160,83 +160,8 @@
       </div>
 
       <!-- Calendario y Controles -->
-      <div v-else-if="datosCalendario && mostrarCalendario" class="space-y-4">        
-        
-        <!-- <div class="bg-blue-50 rounded-lg p-4 border border-blue-200">
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div class="text-center">
-              <div class="text-xs text-blue-600 font-medium">Empleado</div>
-              <div class="text-sm font-semibold text-blue-800 truncate">
-                {{ datosCalendario.empleado.nombre_completo }}
-              </div>
-            </div>
-            <div class="text-center">
-              <div class="text-xs text-blue-600 font-medium">Horas Planificadas</div>
-              <div class="text-sm font-semibold text-blue-800">
-                {{ totalHorasPlanificadas }}h
-              </div>
-            </div>
-            <div class="text-center">
-              <div class="text-xs text-blue-600 font-medium">Estado</div>
-              <div :class="validacionHoras.clase" class="text-sm font-semibold">
-                {{ validacionHoras.texto }}
-              </div>
-            </div>
-            <div class="text-center">
-              <div class="text-xs text-blue-600 font-medium">Cambios</div>
-              <div :class="hayCambiosPendientes ? 'text-orange-600' : 'text-green-600'" class="text-sm font-semibold">
-                {{ hayCambiosPendientes ? 'Pendientes' : 'Guardado' }}
-              </div>
-            </div>
-          </div>
-        </div> -->
-
-        <!-- Controles Rápidos -->
-        <!-- <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
-          <button
-            @click="guardarCambios"
-            :disabled="!hayCambiosPendientes || guardandoCambios"
-            class="p-3 bg-green-500 hover:bg-green-600 text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center text-sm"
-          >
-            <span v-if="guardandoCambios" class="flex items-center">
-              <div class="loader-spinner-small mr-2"></div>
-              Guardando...
-            </span>
-            <span v-else class="flex items-center">
-              💾 Guardar
-            </span>
-          </button>
-
-          <button
-            @click="exportarPDF"
-            :disabled="generandoPDF"
-            class="p-3 bg-blue-500 hover:bg-blue-600 text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center text-sm"
-          >
-            <span v-if="generandoPDF" class="flex items-center">
-              <div class="loader-spinner-small mr-2"></div>
-              Generando...
-            </span>
-            <span v-else class="flex items-center">
-              📄 Exportar PDF
-            </span>
-          </button>
-
-          <button
-            @click="revertirCambios"
-            :disabled="!hayCambiosPendientes"
-            class="p-3 bg-gray-500 hover:bg-gray-600 text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center text-sm"
-          >
-            🔄 Revertir
-          </button>
-
-          <button
-            @click="filtrosExpandidos = true"
-            class="p-3 bg-purple-500 hover:bg-purple-600 text-white rounded-lg transition-all duration-200 flex items-center justify-center text-sm"
-          >
-            ⚙️ Filtros
-          </button>
-        </div> -->
-
+      <div v-else-if="datosCalendario && mostrarCalendario" class="space-y-4">       
+               
         <!-- Calendario FullCalendar (Compacto) -->
         <div class="bg-white rounded-lg shadow p-4">
           <div class="h-[800px]">
@@ -257,19 +182,7 @@
                 {{ horariosCompletos.length }}
                 </span>
             </button>
-        </div>
-
-        <!-- Leyenda Compacta -->
-        <!-- <div class="bg-gray-50 rounded-lg p-3">
-          <h4 class="text-xs font-semibold text-gray-700 mb-2">🎨 Leyenda de Horarios</h4>
-          <div class="grid grid-cols-3 md:grid-cols-6 gap-2">
-            <div v-for="horario in leyendaHorarios" :key="horario.codigo" 
-                 class="flex items-center text-xs">
-              <div class="w-3 h-3 rounded mr-1" :style="{ backgroundColor: horario.color }"></div>
-              <span class="text-gray-600 truncate">{{ horario.codigo }}</span>
-            </div>
-          </div>
-        </div> -->
+        </div>       
         </div>
 
       <!-- Estado Inicial -->

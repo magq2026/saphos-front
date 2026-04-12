@@ -1,0 +1,638 @@
+<!-- src/views/HomeView.vue -->
+<script setup>
+    import { ref, nextTick, onMounted, onUnmounted, watch } from 'vue'
+    import { useRouter } from 'vue-router'
+    import authService from '@/services/authService'
+    import Swal from 'sweetalert2'
+
+    const router = useRouter()
+
+    // Estados
+    const showModal = ref(false)
+    const showTOTPModal = ref(false)
+    const showTOTPConfigModal = ref(false)
+    const selectedItem = ref(null)
+    const cedula = ref('')
+    const codigo = ref('')
+    const errorMessage = ref('')
+    const successMessage = ref('')
+    const isLoading = ref(false)
+    const qrCode = ref('')
+    const totpSecreto = ref('')
+
+    // Referencias para autofocus
+    const cedulaInput = ref(null)
+    const codigoTOTPInput = ref(null)
+    const codigoConfigInput = ref(null)
+
+    // Para persistencia del estado TOTP
+    const totpSessionId = ref(null)
+
+    // ReportItems con IDs
+    const reportItems = [
+    { label: 'Losep', id: 2, icon: 'lock', path: 'servidor' },
+    { label: 'Código', id: 1, icon: 'lock', path: 'trabajador' },
+    { label: 'Devengante', id: 0, icon: 'lock', path: 'devengante' },
+    { label: 'Interno', id: 1001, icon: 'lock', path: 'interno' },
+    { label: 'Posgradista', id: 1003, icon: 'lock', path: 'posgradista' },
+    { label: 'Pasante', id: 1002, icon: 'lock', path: 'pasante' },
+    ]
+
+    // Función para establecer autofocus
+    const setAutofocus = async (inputRef) => {
+    await nextTick()
+    if (inputRef.value) {
+        inputRef.value.focus()
+    }
+    }
+
+    // Validar cédula
+    const cedulaValida = () => {
+    return /^\d{10}$/.test(cedula.value)
+    }
+
+    // Validar código TOTP
+    const codigoValido = () => {
+    return codigo.value && /^\d{6}$/.test(codigo.value)
+    }
+
+    // Abrir modal de cédula
+    const openModal = async (item) => {
+    selectedItem.value = item
+    showModal.value = true
+    cedula.value = ''
+    codigo.value = ''
+    errorMessage.value = ''
+    successMessage.value = ''
+    showTOTPModal.value = false
+    showTOTPConfigModal.value = false
+    totpSessionId.value = null
+    sessionStorage.removeItem('totp_estado')
+    
+    await setAutofocus(cedulaInput)
+    }
+
+    // Cerrar modal
+    const closeModal = () => {
+    showModal.value = false
+    showTOTPModal.value = false
+    showTOTPConfigModal.value = false
+    selectedItem.value = null
+    cedula.value = ''
+    codigo.value = ''
+    errorMessage.value = ''
+    successMessage.value = ''
+    isLoading.value = false
+    qrCode.value = ''
+    totpSecreto.value = ''
+    totpSessionId.value = null
+    sessionStorage.removeItem('totp_estado')
+    }
+
+    // Validar cédula y verificar TOTP
+    const validateAndRequestCode = async () => {
+    if (!cedulaValida()) {
+        errorMessage.value = 'La cédula debe tener 10 dígitos numéricos'
+        return
+    }
+
+    isLoading.value = true
+    errorMessage.value = ''
+    successMessage.value = ''
+
+    try {
+        // Verificar si el empleado existe y tiene acceso al módulo
+        const verification = await authService.verificarAcceso(cedula.value, selectedItem.value.id)
+        
+        if (!verification.success) {
+        errorMessage.value = verification.mensaje || 'Empleado no encontrado para este tipo de acceso'
+        isLoading.value = false
+        return
+        }
+
+        // Verificar TOTP
+        const totpStatus = await authService.verificarTOTPStatus(cedula.value)
+        totpSessionId.value = totpStatus.session_id || Date.now().toString()
+        
+        if (totpStatus.configurado) {
+        showTOTPModal.value = true
+        showModal.value = false
+        successMessage.value = 'Ingrese el código de su aplicación autenticadora'
+        await setAutofocus(codigoTOTPInput)
+        } else {
+        const config = await authService.iniciarConfiguracionTOTP(cedula.value)
+        
+        if (config.success) {
+            qrCode.value = config.qr
+            totpSecreto.value = config.secreto
+            showTOTPConfigModal.value = true
+            showModal.value = false
+            await setAutofocus(codigoConfigInput)
+        } else {
+            errorMessage.value = config.mensaje || 'Error al iniciar configuración'
+        }
+        }
+    } catch (error) {
+        errorMessage.value = error.message || 'Error de conexión con el servidor'
+    } finally {
+        isLoading.value = false
+    }
+    }
+
+    // Confirmar configuración TOTP
+    const confirmarTOTP = async () => {
+    if (!codigoValido()) {
+        errorMessage.value = 'Ingrese el código de 6 dígitos'
+        return
+    }
+
+    isLoading.value = true
+    errorMessage.value = ''
+
+    try {
+        const response = await authService.confirmarConfiguracionTOTP(
+        cedula.value,
+        codigo.value
+        )
+        
+        if (response.success) {
+        successMessage.value = 'Autenticador configurado correctamente'
+        showTOTPConfigModal.value = false
+        showTOTPModal.value = true
+        codigo.value = ''
+        qrCode.value = ''
+        totpSecreto.value = ''
+        await setAutofocus(codigoTOTPInput)
+        } else {
+        errorMessage.value = response.mensaje || 'Error al confirmar código'
+        }
+    } catch (error) {
+        errorMessage.value = error.message || 'Error al verificar código'
+    } finally {
+        isLoading.value = false
+    }
+    }
+
+    const handlePaste = (event) => {
+        const pastedText = event.clipboardData.getData('text')
+        if (/^\d+$/.test(pastedText)) {
+            codigo.value = pastedText.slice(-6)
+        }
+    }
+
+    // Verificar código TOTP y acceder (TODOS van a SeleccionarModulo)
+    const verificarTOTP = async () => {
+        if (!codigoValido()) {
+            errorMessage.value = 'Ingrese el código de 6 dígitos'
+            return
+        }
+
+        isLoading.value = true
+        errorMessage.value = ''
+
+        try {
+            const response = await authService.verificarTOTP(
+            cedula.value,
+            codigo.value,
+            selectedItem.value.id
+            )
+            
+            // console.log('📥 Respuesta del servidor:', response)
+            
+            if (response?.data?.success) {
+            const userData = response.data.user
+            // console.log('👤 Usuario autenticado:', {
+            //     nombre: userData.nombre,
+            //     roles: userData.roles,
+            //     partida: userData.partida,
+            //     codigo_jde: userData.codigo_jde,
+            //     es_admin_por_permiso: userData.es_admin_por_permiso
+            // })
+            
+            Swal.fire({
+                title: '¡Bienvenido!',
+                html: `<p class="text-lg">Hola ${userData.nombre || ''} ${userData.apellido || ''}</p>`,
+                icon: 'success',
+                timer: 1500,
+                showConfirmButton: false,
+            }).then(() => {
+                // ✅ TODOS los usuarios van a SeleccionarModulo
+                // console.log('🎯 Redirigiendo a /seleccionar-modulo')
+                router.push('/seleccionar-modulo')
+            })
+            
+            closeModal()
+            } else {
+            errorMessage.value = response?.data?.mensaje || response?.mensaje || 'Código incorrecto'
+            }
+        } catch (error) {
+            console.error('❌ Error:', error)
+            errorMessage.value = error.response?.data?.mensaje || error.message || 'Error verificando código'
+        } finally {
+            isLoading.value = false
+        }
+    }
+
+   
+
+
+    // Inicialización
+    onMounted(() => {
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    })
+
+    onUnmounted(() => {
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+    })
+
+    // Persistir estado TOTP
+    const persistirEstadoTOTP = () => {
+    if (cedula.value && (showTOTPModal.value || showTOTPConfigModal.value)) {
+        const estado = {
+        cedula: cedula.value,
+        showTOTPModal: showTOTPModal.value,
+        showTOTPConfigModal: showTOTPConfigModal.value,
+        selectedItem: selectedItem.value,
+        qrCode: qrCode.value,
+        totpSecreto: totpSecreto.value,
+        totpSessionId: totpSessionId.value,
+        timestamp: Date.now()
+        }
+        sessionStorage.setItem('totp_estado', JSON.stringify(estado))
+    }
+    }
+
+    // Recuperar estado TOTP
+    const recuperarEstadoTOTP = () => {
+    const estadoGuardado = sessionStorage.getItem('totp_estado')
+    if (estadoGuardado) {
+        try {
+        const estado = JSON.parse(estadoGuardado)
+        if (Date.now() - estado.timestamp < 5 * 60 * 1000) {
+            cedula.value = estado.cedula
+            selectedItem.value = estado.selectedItem
+            qrCode.value = estado.qrCode || ''
+            totpSecreto.value = estado.totpSecreto || ''
+            totpSessionId.value = estado.totpSessionId || null
+            
+            if (estado.showTOTPModal) {
+            showTOTPModal.value = true
+            setAutofocus(codigoTOTPInput)
+            } else if (estado.showTOTPConfigModal) {
+            showTOTPConfigModal.value = true
+            setAutofocus(codigoConfigInput)
+            }
+            
+            sessionStorage.removeItem('totp_estado')
+        } else {
+            sessionStorage.removeItem('totp_estado')
+        }
+        } catch (e) {
+        console.error('Error:', e)
+        sessionStorage.removeItem('totp_estado')
+        }
+    }
+    }
+
+    // Método auxiliar para mostrar roles
+    const mostrarRoles = (roles) => {
+    if (!roles || !Array.isArray(roles) || roles.length === 0) {
+        return 'Acceso general';
+    }
+    return roles.join(' / ');
+    }
+
+    // Watch para persistir cambios
+    watch([showTOTPModal, showTOTPConfigModal, cedula, selectedItem, qrCode, totpSecreto], () => {
+    if (showTOTPModal.value || showTOTPConfigModal.value) {
+        persistirEstadoTOTP()
+    }
+    })
+
+    // Manejar visibilidad de la página
+    const handleVisibilityChange = () => {
+    if (document.hidden) {
+        if (showTOTPModal.value || showTOTPConfigModal.value) {
+        persistirEstadoTOTP()
+        }
+    } else {
+        if (!showTOTPModal.value && !showTOTPConfigModal.value) {
+        recuperarEstadoTOTP()
+        }
+    }
+    }
+
+    const goToReset = () => {
+    router.push('/reset-password-request')
+    }
+</script>
+
+
+<template>
+  <!-- El template se mantiene exactamente igual que antes -->
+  <main class="flex flex-col min-h-screen bg-slate-50 selection:bg-indigo-100">
+    <div class="flex flex-col flex-1 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 text-center w-full">
+      
+      <!-- HEADER -->
+      <header class="mb-2">
+        <p class="text-lg font-semibold tracking-tight text-slate-600 mb-4 border-b border-slate-200 p-4">
+          Bienvenido a <span class="text-indigo-600">Talento Humano</span>
+        </p>
+        
+        <h1 class="mx-auto max-w-4xl font-display text-4xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+          <span class="text-purple-700">Hospital General</span><br>
+          <span class="relative inline-block ml-4 text-blue-600">
+            <span class="relative z-10">Dr. Gustavo Dominguez Zambrano</span>
+            <svg aria-hidden="true" viewBox="0 0 418 42" class="absolute top-2/3 left-0 h-[0.58em] w-full fill-blue-300/40" preserveAspectRatio="none">
+              <path d="M203.371.916c-26.013-2.078-76.686 1.963-124.73 9.946L67.3 12.749C35.421 18.062 18.2 21.766 6.004 25.934 1.244 27.561.828 27.778.874 28.61c.07 1.214.828 1.121 9.595-1.176 9.072-2.377 17.15-3.92 39.246-7.496C123.565 7.986 157.869 4.492 195.942 5.046c7.461.108 19.25 1.696 19.17 2.582-.107 1.183-7.874 4.31-25.75 10.366-21.992 7.45-35.43 12.534-36.701 13.884-2.173 2.308-.202 4.407 4.442 4.734 2.654.187 3.263.157 15.593-.78 35.401-2.686 57.944-3.488 88.365-3.143 46.327.526 75.721 2.23 130.788 7.584 19.787 1.924 20.814 1.98 24.557 1.332l.066-.011c1.201-.203 1.53-1.825.399-2.335-2.911-1.31-4.893-1.604-22.048-3.261-57.509-5.556-87.871-7.36-132.059-7.842-23.239-.254-33.617-.116-50.627.674-11.629.54-42.371 2.494-46.696 2.967-2.359.259 8.133-3.625 26.504-9.81 23.239-7.825 27.934-10.149 28.304-14.005.417-4.348-3.529-6-16.878-7.066Z"></path>
+            </svg>
+          </span>
+        </h1>
+        
+        <!-- Mensaje informativo sobre roles -->
+        <p class="mt-4 text-sm text-gray-500">
+          Seleccione el módulo correspondiente a su tipo de contratación
+        </p>
+      </header>
+      
+      <!-- GRID DE ACCESO -->
+      <div class="flex flex-col flex-1 justify-center">
+        <div id="main-el" class="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-8 w-full max-w-4xl mx-auto">
+          <button 
+            v-for="report in reportItems" 
+            :key="report.label"
+            @click="openModal(report)"
+            class="flex flex-col items-center justify-center gap-3 p-6 bg-white border border-slate-200 shadow-md rounded-xl text-slate-700 font-medium hover:border-blue-400 hover:text-blue-600 hover:shadow-lg transition-all text-center cursor-pointer group"
+          >
+            <svg class="w-6 h-6 md:w-12 md:h-12 text-blue-500 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+            <span class="text-lg">{{ report.label }}</span>
+            <!-- <span class="text-xs text-gray-400"> {{ mostrarRoles(report.rolesPermitidos) }}</span> -->
+          </button>
+        </div>
+      </div>
+
+      <!-- MODAL DE CÉDULA (con autofocus) -->
+      <div v-if="showModal && !showTOTPModal && !showTOTPConfigModal" class="relative z-50">
+        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" @click="closeModal"></div>
+        <div class="fixed inset-0 z-10 w-screen overflow-y-auto">
+          <div class="flex min-h-full items-center justify-center p-4">
+            <div class="relative w-full max-w-md transform overflow-hidden rounded-lg bg-white shadow-xl transition-all">
+              <div class="bg-white p-6">
+                <h3 class="text-lg font-semibold leading-6 text-gray-900 mb-2">
+                  Acceso como: {{ selectedItem?.label }}
+                </h3>
+                <p class="text-sm text-gray-500 mb-4">
+                  Roles requeridos: {{ mostrarRoles(selectedItem?.rolesPermitidos) }}
+                </p>
+                
+                <div class="my-4 py-4">
+                  <label for="cedula" class="block text-sm font-medium text-gray-700 mb-1">
+                    Número de Cédula
+                  </label>
+                  <input
+                    ref="cedulaInput"
+                    type="text"
+                    id="cedula"
+                    v-model="cedula"
+                    maxlength="10"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    placeholder=".........."
+                    class="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 p-2 border text-2xl text-center font-mono tracking-[0.50em] pl-[1.25em] transition-all duration-200"
+                    :class="{ 'border-red-500': errorMessage }"
+                    @keyup.enter="validateAndRequestCode"
+                  />
+                  <p v-if="errorMessage" class="mt-2 text-sm text-red-600">
+                    {{ errorMessage }}
+                  </p>
+                </div>
+
+                <div class="flex gap-3 justify-between mt-4">
+                  <button
+                    type="button"
+                    @click="closeModal"
+                    :disabled="isLoading"
+                    class="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    @click="validateAndRequestCode"
+                    :disabled="isLoading"
+                    class="rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50 flex items-center"
+                  >
+                    <svg v-if="isLoading" class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    {{ isLoading ? 'Verificando...' : 'Continuar' }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL DE CONFIGURACIÓN TOTP (con autofocus) -->
+      <div v-if="showTOTPConfigModal" class="relative z-50">
+        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" @click="closeModal"></div>
+        <div class="fixed inset-0 z-10 w-screen overflow-y-auto">
+          <div class="flex min-h-full items-center justify-center p-4">
+            <div class="relative w-full max-w-md transform overflow-hidden rounded-lg bg-white shadow-xl transition-all">
+              <div class="bg-white p-6">
+                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 mb-4">
+                  <svg class="h-6 w-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                  </svg>
+                </div>
+                
+                <h3 class="text-lg font-semibold leading-6 text-gray-900 mb-2 text-center">
+                  Configurar Autenticador
+                </h3>
+                
+                <p class="text-sm text-gray-600 mb-4 text-center">
+                  Escanee el código QR con Google Authenticator o Authy
+                </p>
+                
+                <!-- QR Code -->
+                <div v-if="qrCode" class="flex justify-center mb-4">
+                  <img :src="'data:image/png;base64,' + qrCode" alt="QR Code" class="w-48 h-48">
+                </div>
+                
+                <!-- Secreto manual -->
+                <div class="mb-4 p-3 bg-gray-50 rounded-md">
+                  <p class="text-xs text-gray-500 mb-1">O ingrese manualmente:</p>
+                  <p class="text-sm font-mono font-bold text-center select-all">{{ totpSecreto }}</p>
+                </div>
+                
+                <div class="mb-4">
+                  <label for="codigo-totp-config" class="block text-sm font-medium text-gray-700 mb-1 text-center">
+                    Ingrese el código de 6 dígitos de la app
+                  </label>
+                  <input
+                    ref="codigoConfigInput"
+                    type="text"
+                    id="codigo-totp-config"
+                    v-model="codigo"
+                    maxlength="6"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="••••••"
+                    class="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 p-2 border text-2xl text-center font-mono tracking-[0.50em] pl-[1.25em] transition-all duration-200"
+                    :class="{ 'border-red-500': errorMessage }"
+                    @keyup.enter="confirmarTOTP"
+                    @paste="handlePaste"
+                  />
+                  <p v-if="errorMessage" class="mt-2 text-sm text-red-600 text-center">
+                    {{ errorMessage }}
+                  </p>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-3">
+                  <button
+                    type="button"
+                    @click="closeModal"
+                    :disabled="isLoading"
+                    class="w-full sm:flex-1 rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 disabled:opacity-50 order-2 sm:order-1"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    @click="confirmarTOTP"
+                    :disabled="isLoading"
+                    class="w-full sm:flex-1 rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500 disabled:opacity-50 flex items-center justify-center order-1 sm:order-2"
+                  >
+                    <svg v-if="isLoading" class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    {{ isLoading ? 'Verificando...' : 'Confirmar' }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL DE VERIFICACIÓN TOTP (con autofocus) -->
+      <div v-if="showTOTPModal" class="relative z-50">
+        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" @click="closeModal"></div>
+        <div class="fixed inset-0 z-10 w-screen overflow-y-auto">
+          <div class="flex min-h-full items-center justify-center p-4">
+            <div class="relative w-full max-w-md transform overflow-hidden rounded-lg bg-white shadow-xl transition-all">
+              <div class="bg-white p-6">
+                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-green-100 mb-4">
+                  <svg class="h-6 w-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                  </svg>
+                </div>
+                
+                <h3 class="text-lg font-semibold leading-6 text-gray-900 mb-1 text-center">
+                  {{ selectedItem?.label }}
+                </h3>
+                <p class="text-sm text-gray-500 mb-4 text-center">
+                  Ingrese el código de 6 dígitos
+                </p>
+                
+                <div v-if="successMessage" class="mb-4 p-3 bg-green-50 border border-green-200 rounded-md">
+                  <p class="text-sm text-green-600 text-center">{{ successMessage }}</p>
+                </div>
+                
+                <div class="mb-6">
+                  <input
+                    ref="codigoTOTPInput"
+                    type="text"
+                    v-model="codigo"
+                    maxlength="6"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="••••••"
+                    class="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 p-2 border text-2xl text-center font-mono tracking-[0.50em] pl-[1.25em] transition-all duration-200"
+                    :class="{ 'border-red-500': errorMessage }"
+                    @keyup.enter="verificarTOTP"
+                    @paste="handlePaste"
+                  />
+                  <p v-if="errorMessage" class="mt-2 text-sm text-red-600 text-center">
+                    {{ errorMessage }}
+                  </p>
+                </div>
+
+                <div class="flex flex-col gap-3">
+                  <button
+                    type="button"
+                    @click="verificarTOTP"
+                    :disabled="isLoading || !codigoValido()"
+                    class="w-full rounded-md bg-blue-600 px-4 py-3 text-base font-semibold text-white shadow-sm hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+                    :class="{ 'opacity-50 cursor-not-allowed': !codigoValido() }"
+                  >
+                    <svg v-if="isLoading" class="animate-spin -ml-1 mr-2 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    {{ isLoading ? 'Verificando...' : 'Acceder' }}
+                  </button>
+                  
+                  <button
+                    type="button"
+                    @click="closeModal"
+                    class="text-sm text-gray-500 hover:text-gray-700 py-2"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FOOTER -->
+      <!-- <div class="fixed bottom-0 left-0 right-0 bg-gradient-to-t from-slate-50 via-slate-50 to-transparent pt-8">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-6 text-center">
+          <hr class="w-full max-w-xs border-slate-200 mx-auto mb-4">            
+          <button @click="goToReset" class="group flex items-center justify-center gap-2 text-slate-500 hover:text-red-600 transition-colors font-medium px-4 py-2">
+            <svg class="w-5 h-5 transition-transform group-hover:scale-110" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/>
+            </svg>
+            ¿Problemas con el acceso?
+          </button>
+        </div>
+      </div> -->
+
+    </div>
+  </main>
+</template>
+
+<style scoped>
+/* Estilos adicionales para mejorar experiencia móvil */
+@media (max-width: 640px) {
+  input[type="text"] {
+    font-size: 1.5rem;
+    padding: 0.75rem;
+  }
+  
+  /* Evitar zoom en inputs en iOS */
+  input[type="text"] {
+    font-size: 16px !important;
+  }
+}
+
+/* Mejorar la visibilidad del placeholder */
+input::placeholder {
+  color: #cbd5e1;
+  letter-spacing: normal;
+  opacity: 0.7;
+}
+
+/* Estilo para cuando el input está lleno */
+input:not(:placeholder-shown) {
+  letter-spacing: 0.5em;
+  font-weight: 600;
+}
+</style>

@@ -364,24 +364,78 @@ const formatFecha = (fechaStr) => {
   }
 }
 
+// const cargarDepartamentos = async () => {
+//   cargandoDepartamentos.value = true
+//   try {
+//     const response = await apiLocal.get('/departamentos-individual/')
+//     // Normalizar la estructura de departamentos para que coincida con el otro componente
+//     departamentos.value = response.data.map(depto => ({
+//       id: depto.depa_id || depto.id,
+//       nombre: depto.descripcion || depto.nombre,
+//       // Mantener todas las propiedades originales
+//       ...depto
+//     }))
+//   } catch (error) {
+//     console.error('Error al cargar departamentos:', error)
+//     mostrarAlerta('Error', 'No se pudieron cargar los departamentos', 'error')
+//   } finally {
+//     cargandoDepartamentos.value = false
+//   }
+// }
+
+
+
 const cargarDepartamentos = async () => {
   cargandoDepartamentos.value = true
   try {
-    const response = await apiLocal.get('/departamentos/')
-    // Normalizar la estructura de departamentos para que coincida con el otro componente
+    console.log('🔍 Cargando TODOS los departamentos...')
+    
+    // Intentar primero con el parámetro todos=true
+    const response = await apiLocal.get('/departamentos-individual/', { 
+      params: { todos: true }
+    }).catch(async (error) => {
+      // Si falla, intentar sin el parámetro (por compatibilidad)
+      console.warn('⚠️ Falló con todos=true, intentando sin parámetro...')
+      return await apiLocal.get('/departamentos-individual/')
+    })
+    
+    console.log('✅ Respuesta departamentos:', response.data)
+    
+    // Si la respuesta es un array vacío, mostrar mensaje
+    if (!response.data || response.data.length === 0) {
+      console.warn('⚠️ No se encontraron departamentos')
+      mostrarAlerta('Información', 'No hay departamentos disponibles', 'info')
+      departamentos.value = []
+      return
+    }
+    
+    // Normalizar la estructura
     departamentos.value = response.data.map(depto => ({
-      id: depto.depa_id || depto.id,
-      nombre: depto.descripcion || depto.nombre,
-      // Mantener todas las propiedades originales
+      id: depto.id || depto.depa_id,
+      nombre: depto.nombre || depto.descripcion || 'Sin nombre',
       ...depto
     }))
+    
+    console.log('📋 Departamentos cargados:', departamentos.value.length)
+    
   } catch (error) {
-    console.error('Error al cargar departamentos:', error)
-    mostrarAlerta('Error', 'No se pudieron cargar los departamentos', 'error')
+    console.error('❌ Error al cargar departamentos:', error)
+    
+    let mensajeError = 'No se pudieron cargar los departamentos'
+    if (error.response?.data?.detail) {
+      mensajeError = error.response.data.detail
+    } else if (error.message) {
+      mensajeError = error.message
+    }
+    
+    mostrarAlerta('Error', mensajeError, 'error')
+    departamentos.value = [] // Asegurar que sea un array vacío
   } finally {
     cargandoDepartamentos.value = false
   }
 }
+
+
 
 const generarReporteDepartamento = async () => {
   if (!filtrosValidos.value) {
@@ -407,7 +461,7 @@ const generarReporteDepartamento = async () => {
 
     console.log('Parámetros enviados:', params) // Para debug
 
-    const response = await apiLocal.get('/reporte-asistencias-departamento/', { params })
+    const response = await apiLocal.get('/reporte-asistencias-departamento-individual/', { params })
     
     // Agregar nombre del departamento a los datos
     const datosProcesados = {
@@ -443,7 +497,7 @@ const exportarPDF = async () => {
 
     console.log('Parámetros PDF:', params) // Para debug
 
-    const response = await apiLocal.get('/generar-reporte-departamento-pdf/', { 
+    const response = await apiLocal.get('/generar-reporte-departamento-pdf-individual/', { 
       params,
       responseType: 'blob'
     })

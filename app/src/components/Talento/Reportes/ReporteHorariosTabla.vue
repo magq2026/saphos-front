@@ -1,5 +1,431 @@
 <!-- src/components/Talento/ReporteHorariosTabla.vue -->
+<script setup>
+import { ref, computed, onMounted, watch } from 'vue'
+import apiV1 from '../../../services/apiLocal'    // ← Para endpoints /api/v1
+import apiV2 from '../../../services/apiLocal2'  // ← Para endpoints /api/v2
+import Swal from 'sweetalert2'
+import { RolePermissions } from '@/utils/rolePermissions'
+
+// ============================================
+// PROPS - Recibir el modo de visualización
+// ============================================
+const props = defineProps({
+  modo: {
+    type: String,
+    default: 'admin', // 'admin' = todos los datos, 'hod' = solo su departamento
+    validator: (value) => ['admin', 'hod'].includes(value)
+  }
+})
+
+// ============================================
+// ESTADOS REACTIVOS
+// ============================================
+const anioSeleccionado = ref(new Date().getFullYear())
+const mesSeleccionado = ref(new Date().getMonth() + 1)
+const departamentoSeleccionado = ref('')
+const departamentos = ref([])
+const datosReporte = ref([])
+const cargandoGlobal = ref(false)
+const generandoReporte = ref(false)
+const exportandoExcel = ref(false)
+const cargandoDepartamentos = ref(false)
+const paginaActual = ref(1)
+const itemsPorPagina = ref(10)
+const terminoBusqueda = ref('')
+
+// ============================================
+// DATOS DEL USUARIO (del localStorage)
+// ============================================
+const userInfo = computed(() => {
+  try {
+    const userStr = localStorage.getItem('user')
+    if (!userStr) return null
+    const user = JSON.parse(userStr)
+    console.log('👤 Usuario logueado:', {
+      depa_id: user.depa_id,
+      nombre: user.nombre,
+      roles: user.roles,
+      rol_sistema: user.rol_sistema
+    })
+    return {
+      empl_id: user.empl_id,
+      depa_id: user.depa_id,
+      nombre: user.nombre,
+      apellido: user.apellido,
+      roles: user.roles || [],
+      rol_sistema: user.rol_sistema,
+      partida: user.partida,
+      codigo_jde: user.codigo_jde
+    }
+  } catch (error) {
+    console.error('Error parsing user:', error)
+    return null
+  }
+})
+
+// ============================================
+// PERMISOS BASADOS EN EL MODO Y ROLES
+// ============================================
+const permisosVista = computed(() => {
+  // Determinar si es HOD basado en roles (1001) O en props.modo
+  const esHodPorRol = userInfo.value?.roles?.includes(1001) || false
+  const esModoHod = props.modo === 'hod'
+  
+  // Si tiene rol 1001 O props.modo='hod', entonces es HOD
+  const isHod = esModoHod || esHodPorRol
+  
+  console.log('🔍 Evaluando permisos:', {
+    esModoHod,
+    esHodPorRol,
+    isHod,
+    departamentoFijo: isHod ? userInfo.value?.depa_id : null
+  })
+  
+  return {
+    puedeVerTodosDepartamentos: !isHod,
+    departamentoFijo: isHod ? userInfo.value?.depa_id : null,
+    puedeCambiarDepartamento: !isHod,
+    descripcion: isHod ? 'Mi Departamento' : 'Todos los Departamentos',
+    isHod: isHod
+  }
+})
+
+// ============================================
+// COMPUTED PROPERTIES
+// ============================================
+const meses = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+]
+
+const añosDisponibles = computed(() => {
+  const añoActual = new Date().getFullYear()
+  return Array.from({ length: 5 }, (_, i) => añoActual - i)
+})
+
+const nombreMesActual = computed(() => {
+  return meses[mesSeleccionado.value - 1]
+})
+
+const filtrosValidos = computed(() => {
+  return anioSeleccionado.value && mesSeleccionado.value
+})
+
+// ============================================
+// CARGAR DEPARTAMENTOS
+// ============================================
+const cargarDepartamentos = async () => {
+  const esHodPorRol = userInfo.value?.roles?.includes(1001) || false
+  const esModoHod = props.modo === 'hod'
+  const isHod = esModoHod || esHodPorRol
+  
+  console.log('📋 Cargando departamentos - es HOD?', isHod)
+  
+  if (isHod) {
+    departamentoSeleccionado.value = {
+      id: userInfo.value?.depa_id,
+      nombre: 'Mi Departamento',
+      descripcion: 'Mi Departamento'
+    }
+    console.log('📋 Modo HOD - departamento fijo:', userInfo.value?.depa_id)
+    return
+  }
+
+  cargandoDepartamentos.value = true
+  try {
+    const response = await apiV2.get('/departamentos/')
+    departamentos.value = response.data
+    console.log('✅ Departamentos cargados para admin:', departamentos.value)
+  } catch (error) {
+    console.error('❌ Error cargando departamentos:', error)
+    mostrarAlerta('Error', 'No se pudieron cargar los departamentos', 'error')
+  } finally {
+    cargandoDepartamentos.value = false
+  }
+}
+
+// ============================================
+// GENERAR REPORTE
+// ============================================
+const generarReporte = async () => {
+  if (!filtrosValidos.value) {
+    mostrarAlerta('Faltan datos', 'Por favor, selecciona año y mes', 'warning')
+    return
+  }
+
+  generandoReporte.value = true
+  cargandoGlobal.value = true
+  datosReporte.value = []
+  paginaActual.value = 1
+
+  try {
+    const params = {
+      anio: anioSeleccionado.value,
+      mes: mesSeleccionado.value
+    }
+
+    // DETERMINAR SI ES HOD
+    const esHodPorRol = userInfo.value?.roles?.includes(1001) || false
+    const esModoHod = props.modo === 'hod'
+    const isHod = esModoHod || esHodPorRol
+
+    console.log('🎯 Evaluando modo para reporte:', {
+      propsModo: props.modo,
+      esModoHod,
+      esHodPorRol,
+      isHod,
+      depa_id: userInfo.value?.depa_id
+    })
+
+    if (isHod) {
+      if (userInfo.value?.depa_id) {
+        params.departamento_id = userInfo.value.depa_id
+        console.log('🔍 Modo HOD - Filtrando por departamento:', userInfo.value.depa_id)
+      } else {
+        mostrarAlerta('Error', 'No tiene un departamento asignado', 'error')
+        return
+      }
+    } else {
+      if (departamentoSeleccionado.value && departamentoSeleccionado.value.id) {
+        params.departamento_id = departamentoSeleccionado.value.id
+      }
+    }
+
+    console.log('📤 Enviando petición a V1 con params:', params)
+
+    // Usar apiV1 para el endpoint de horarios (está en v1)
+    const response = await apiV1.get('/endpoints/horario-planificado-json', { params })
+    
+    console.log('✅ Datos recibidos:', response.data.length, 'registros')
+    datosReporte.value = response.data
+
+    mostrarAlerta('¡Éxito!', `Reporte de ${nombreMesActual.value} generado correctamente`, 'success')
+    
+  } catch (error) {
+    console.error('❌ Error generando reporte:', error)
+    const mensajeError = error.response?.data?.detail || error.message
+    mostrarAlerta('Error', `No se pudo generar el reporte: ${mensajeError}`, 'error')
+  } finally {
+    generandoReporte.value = false
+    cargandoGlobal.value = false
+  }
+}
+
+// ============================================
+// EXPORTAR EXCEL
+// ============================================
+const exportarExcel = async () => {
+  if (datosReporte.value.length === 0) {
+    mostrarAlerta('Sin datos', 'No hay datos para exportar', 'warning')
+    return
+  }
+
+  exportandoExcel.value = true
+  cargandoGlobal.value = true
+
+  try {
+    const params = {
+      anio: anioSeleccionado.value,
+      mes: mesSeleccionado.value
+    }
+
+    // DETERMINAR SI ES HOD
+    const esHodPorRol = userInfo.value?.roles?.includes(1001) || false
+    const esModoHod = props.modo === 'hod'
+    const isHod = esModoHod || esHodPorRol
+
+    if (isHod) {
+      if (userInfo.value?.depa_id) {
+        params.departamento_id = userInfo.value.depa_id
+      }
+    } else {
+      if (departamentoSeleccionado.value && departamentoSeleccionado.value.id) {
+        params.departamento_id = departamentoSeleccionado.value.id
+      }
+    }
+
+    if (terminoBusqueda.value) {
+      params.busqueda = terminoBusqueda.value
+    }
+
+    console.log('📤 Exportando Excel con filtros a V1:', params)
+
+    // Usar apiV1 para el endpoint de Excel (está en v1)
+    const response = await apiV1.get('/endpoints/horario-planificado', { 
+      params,
+      responseType: 'blob'
+    })
+
+    const url = window.URL.createObjectURL(new Blob([response.data]))
+    const link = document.createElement('a')
+    link.href = url
+    
+    let nombreArchivo = `reporte_horarios_${anioSeleccionado.value}_${mesSeleccionado.value.toString().padStart(2, '0')}`
+    
+    if (departamentoSeleccionado.value) {
+      nombreArchivo += `_${departamentoSeleccionado.value.descripcion.replace(/\s+/g, '_')}`
+    }
+    
+    if (terminoBusqueda.value) {
+      nombreArchivo += `_busqueda_${terminoBusqueda.value.replace(/\s+/g, '_')}`
+    }
+    
+    nombreArchivo += '.xlsx'
+    
+    link.setAttribute('download', nombreArchivo)
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.URL.revokeObjectURL(url)
+
+    mostrarAlerta('¡Éxito!', 'Archivo Excel exportado correctamente', 'success')
+    
+  } catch (error) {
+    const mensajeError = error.response?.data?.detail || error.message
+    mostrarAlerta('Error', `No se pudo exportar el Excel: ${mensajeError}`, 'error')
+  } finally {
+    exportandoExcel.value = false
+    cargandoGlobal.value = false
+  }
+}
+
+// ============================================
+// FUNCIONES AUXILIARES
+// ============================================
+const diasDelMes = computed(() => {
+  const diasEnMes = new Date(anioSeleccionado.value, mesSeleccionado.value, 0).getDate()
+  return Array.from({ length: diasEnMes }, (_, i) => i + 1)
+})
+
+const datosFiltrados = computed(() => {
+  if (!terminoBusqueda.value) return datosReporte.value
+  
+  const termino = terminoBusqueda.value.toLowerCase()
+  return datosReporte.value.filter(empleado => 
+    empleado.Empleado?.toLowerCase().includes(termino) ||
+    empleado.Documento?.toLowerCase().includes(termino) ||
+    empleado.Departamento?.toLowerCase().includes(termino) ||
+    empleado.Cargo?.toLowerCase().includes(termino)
+  )
+})
+
+const totalPaginas = computed(() => {
+  return Math.max(1, Math.ceil(datosFiltrados.value.length / itemsPorPagina.value))
+})
+
+const inicioPagina = computed(() => {
+  return (paginaActual.value - 1) * itemsPorPagina.value + 1
+})
+
+const finPagina = computed(() => {
+  const fin = paginaActual.value * itemsPorPagina.value
+  return Math.min(fin, datosFiltrados.value.length)
+})
+
+const datosPaginados = computed(() => {
+  const inicio = (paginaActual.value - 1) * itemsPorPagina.value
+  const fin = inicio + itemsPorPagina.value
+  return datosFiltrados.value.slice(inicio, fin)
+})
+
+const paginasVisibles = computed(() => {
+  const total = totalPaginas.value
+  const actual = paginaActual.value
+  const rango = 2
+  
+  let inicio = Math.max(1, actual - rango)
+  let fin = Math.min(total, actual + rango)
+  
+  if (actual <= rango) {
+    fin = Math.min(total, rango * 2 + 1)
+  }
+  if (actual >= total - rango) {
+    inicio = Math.max(1, total - rango * 2)
+  }
+  
+  return Array.from({ length: fin - inicio + 1 }, (_, i) => inicio + i)
+})
+
+const getClaseDia = (dia) => {
+  const fecha = new Date(anioSeleccionado.value, mesSeleccionado.value - 1, dia)
+  const hoy = new Date()
+  
+  if (fecha.toDateString() === hoy.toDateString()) {
+    return 'bg-blue-100 text-blue-800'
+  } else if (fecha.getDay() === 0 || fecha.getDay() === 6) {
+    return 'bg-gray-100 text-gray-600'
+  }
+  return 'bg-white text-gray-700'
+}
+
+const getClaseCelda = (valor) => {
+  if (!valor || valor === '-') return 'bg-gray-50 text-gray-400'
+  if (valor.startsWith('TRAB')) return 'bg-green-100 text-green-800 border-green-200'
+  if (valor.startsWith('FALTA')) return 'bg-red-100 text-red-800 border-red-200'
+  if (valor.startsWith('PERM')) return 'bg-yellow-100 text-yellow-800 border-yellow-200'
+  if (valor.startsWith('P&L')) return 'bg-orange-100 text-orange-800 border-orange-200'
+  if (valor.startsWith('VAC')) return 'bg-blue-100 text-blue-800 border-blue-200'
+  if (valor.startsWith('ERROR')) return 'bg-gray-200 text-gray-600 border-gray-300'
+  return 'bg-gray-50 text-gray-600'
+}
+
+const getDisplayDia = (valor) => {
+  if (!valor || valor === '-') return '-'
+  if (valor.startsWith('TRAB')) {
+    const partes = valor.split(':')
+    return partes.length > 1 ? partes[1] : 'TRAB'
+  }
+  return valor.split(':')[0]
+}
+
+const mostrarAlerta = (titulo, mensaje, tipo = 'success') => {
+  Swal.fire({
+    title: titulo,
+    text: mensaje,
+    icon: tipo,
+    confirmButtonText: 'Aceptar',
+    confirmButtonColor: '#3B82F6',
+    timer: tipo === 'success' ? 3000 : undefined,
+    timerProgressBar: tipo === 'success',
+  })
+}
+
+// ============================================
+// WATCHERS
+// ============================================
+watch([anioSeleccionado, mesSeleccionado], () => {
+  if (datosReporte.value.length > 0) {
+    datosReporte.value = []
+  }
+})
+
+watch(itemsPorPagina, () => {
+  paginaActual.value = 1
+})
+
+watch(terminoBusqueda, () => {
+  paginaActual.value = 1
+})
+
+watch(datosFiltrados, () => {
+  if (paginaActual.value > totalPaginas.value) {
+    paginaActual.value = Math.max(1, totalPaginas.value)
+  }
+})
+
+// ============================================
+// INICIALIZACIÓN
+// ============================================
+onMounted(() => {
+  cargarDepartamentos()
+})
+
+</script>
+
 <template>
+  <!-- ============================================
+       TEMPLATE - Con pequeñas modificaciones visuales
+       ============================================ -->
   <div class="container mx-auto p-4">
     <!-- Loader global -->
     <div v-if="cargandoGlobal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -48,8 +474,8 @@
           </div>
         </div>
 
-        <!-- Filtro por Departamento -->
-        <div>
+        <!-- Filtro por Departamento - Solo visible si NO es HOD -->
+        <div v-if="!permisosVista.isHod">
           <label class="block text-sm font-medium text-gray-700 mb-1">Departamento</label>
           <div class="relative">
             <select 
@@ -63,6 +489,14 @@
             <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
               <span class="text-gray-400">🏢</span>
             </div>
+          </div>
+        </div>
+        <!-- Mensaje informativo para HOD -->
+        <div v-else class="flex items-center">
+          <div class="bg-blue-50 p-2 rounded-lg border border-blue-200 w-full">
+            <span class="text-blue-700 text-sm font-medium">
+              📋 : {{ userInfo?.departamento || 'Mi Departamento' }}
+            </span>
           </div>
         </div>
 
@@ -110,7 +544,10 @@
             </span>
           </div>
           <div class="text-blue-600 text-sm">
-            Departamento: {{ departamentoActual }}
+            <!-- CORREGIDO: usar permisosVista.departamentoFijo -->
+            Departamento: {{ permisosVista.departamentoFijo ? 
+              (userInfo?.departamento || 'Mi Departamento') : 
+              (departamentoSeleccionado?.descripcion || 'Todos') }}
           </div>
         </div>
       </div>
@@ -360,357 +797,10 @@
         </div>
       </div>
     </div>
+    
   </div>
+
 </template>
-
-<script setup>
-import { ref, computed, onMounted, watch } from 'vue'
-import apiLocal from '../../../services/apiLocal'
-import apiLocal2 from '../../../services/apiLocal2'
-import Swal from 'sweetalert2'
-import { RolePermissions } from '@/utils/rolePermissions'
-
-// Estados reactivos
-const anioSeleccionado = ref(new Date().getFullYear())
-const mesSeleccionado = ref(new Date().getMonth() + 1)
-const departamentoSeleccionado = ref('')
-const departamentos = ref([])
-const datosReporte = ref([])
-const cargandoGlobal = ref(false)
-const generandoReporte = ref(false)
-const exportandoExcel = ref(false)
-const cargandoDepartamentos = ref(false)
-
-// Estados para paginación y búsqueda
-const paginaActual = ref(1)
-const itemsPorPagina = ref(10) // Cambiado a 10 por defecto
-const terminoBusqueda = ref('')
-
-// Computed properties
-const meses = [
-  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
-]
-
-const permisosUsuario = computed(() => {
-  const user = RolePermissions.getUsuario()
-  const rol = user.rol_sistema
-  
-  return {
-    rol: rol,
-    puedeVerDepartamentos: rol === 'ADMIN' || rol === 'HOD',
-    puedeVerTodosEmpleados: rol === 'ADMIN',
-    soloVerSuDepartamento: rol === 'HOD',
-    soloVerseASiMismo: rol === 'USER',
-    empl_id: user.empl_id,
-    depa_id: user.depa_id
-  }
-})
-
-const añosDisponibles = computed(() => {
-  const añoActual = new Date().getFullYear()
-  return Array.from({ length: 5 }, (_, i) => añoActual - i)
-})
-
-const nombreMesActual = computed(() => {
-  return meses[mesSeleccionado.value - 1]
-})
-
-const filtrosValidos = computed(() => {
-  return anioSeleccionado.value && mesSeleccionado.value
-})
-
-const departamentoActual = computed(() => {
-  return departamentoSeleccionado.value?.descripcion || 'Todos los departamentos'
-})
-
-const diasDelMes = computed(() => {
-  const diasEnMes = new Date(anioSeleccionado.value, mesSeleccionado.value, 0).getDate()
-  return Array.from({ length: diasEnMes }, (_, i) => i + 1)
-})
-
-// CORRECCIÓN: Filtrado y paginación mejorada
-const datosFiltrados = computed(() => {
-  if (!terminoBusqueda.value) return datosReporte.value
-  
-  const termino = terminoBusqueda.value.toLowerCase()
-  return datosReporte.value.filter(empleado => 
-    empleado.Empleado?.toLowerCase().includes(termino) ||
-    empleado.Documento?.toLowerCase().includes(termino) ||
-    empleado.Departamento?.toLowerCase().includes(termino) ||
-    empleado.Cargo?.toLowerCase().includes(termino)
-  )
-})
-
-// CORRECCIÓN: Paginación mejorada
-const totalPaginas = computed(() => {
-  return Math.max(1, Math.ceil(datosFiltrados.value.length / itemsPorPagina.value))
-})
-
-const inicioPagina = computed(() => {
-  return (paginaActual.value - 1) * itemsPorPagina.value + 1
-})
-
-const finPagina = computed(() => {
-  const fin = paginaActual.value * itemsPorPagina.value
-  return Math.min(fin, datosFiltrados.value.length)
-})
-
-// CORRECCIÓN: Datos paginados corregidos
-const datosPaginados = computed(() => {
-  const inicio = (paginaActual.value - 1) * itemsPorPagina.value
-  const fin = inicio + itemsPorPagina.value
-  return datosFiltrados.value.slice(inicio, fin)
-})
-
-const paginasVisibles = computed(() => {
-  const total = totalPaginas.value
-  const actual = paginaActual.value
-  const rango = 2
-  
-  let inicio = Math.max(1, actual - rango)
-  let fin = Math.min(total, actual + rango)
-  
-  if (actual <= rango) {
-    fin = Math.min(total, rango * 2 + 1)
-  }
-  if (actual >= total - rango) {
-    inicio = Math.max(1, total - rango * 2)
-  }
-  
-  return Array.from({ length: fin - inicio + 1 }, (_, i) => inicio + i)
-})
-
-// Funciones de utilidad para estilos (se mantienen igual)
-const getClaseDia = (dia) => {
-  const fecha = new Date(anioSeleccionado.value, mesSeleccionado.value - 1, dia)
-  const hoy = new Date()
-  
-  if (fecha.toDateString() === hoy.toDateString()) {
-    return 'bg-blue-100 text-blue-800'
-  } else if (fecha.getDay() === 0 || fecha.getDay() === 6) {
-    return 'bg-gray-100 text-gray-600'
-  }
-  return 'bg-white text-gray-700'
-}
-
-const getClaseCelda = (valor) => {
-  if (!valor || valor === '-') return 'bg-gray-50 text-gray-400'
-  if (valor.startsWith('TRAB')) return 'bg-green-100 text-green-800 border-green-200'
-  if (valor.startsWith('FALTA')) return 'bg-red-100 text-red-800 border-red-200'
-  if (valor.startsWith('PERM')) return 'bg-yellow-100 text-yellow-800 border-yellow-200'
-  if (valor.startsWith('P&L')) return 'bg-orange-100 text-orange-800 border-orange-200'
-  if (valor.startsWith('VAC')) return 'bg-blue-100 text-blue-800 border-blue-200'
-  if (valor.startsWith('ERROR')) return 'bg-gray-200 text-gray-600 border-gray-300'
-  return 'bg-gray-50 text-gray-600'
-}
-
-const getDisplayDia = (valor) => {
-  if (!valor || valor === '-') return '-'
-  if (valor.startsWith('TRAB')) {
-    const partes = valor.split(':')
-    return partes.length > 1 ? partes[1] : 'TRAB'
-  }
-  return valor.split(':')[0]
-}
-
-// Cargar departamentos
-const cargarDepartamentos = async () => {
-  cargandoDepartamentos.value = true
-  try {
-    const permisos = permisosUsuario.value
-    const params = {
-      usuario_rol: permisos.rol,
-      usuario_depa_id: permisos.depa_id
-    }
-    
-    console.log('📤 Cargando departamentos con params:', params)
-    const response = await apiLocal2.get('/departamentos/', { params })
-    departamentos.value = response.data
-
-    console.log('✅ Departamentos cargados:', departamentos.value)
-
-    if (permisos.soloVerSuDepartamento && departamentos.value.length > 0) {
-      departamentoSeleccionado.value = departamentos.value[0]
-    }
-    
-  } catch (error) {
-    console.error('❌ Error cargando departamentos:', error)
-    mostrarAlerta('Error', 'No se pudieron cargar los departamentos', 'error')
-  } finally {
-    cargandoDepartamentos.value = false
-  }
-}
-
-// Generar reporte - CON FILTRO POR DEPARTAMENTO
-const generarReporte = async () => {
-  if (!filtrosValidos.value) {
-    mostrarAlerta('Faltan datos', 'Por favor, selecciona año y mes', 'warning')
-    return
-  }
-
-  generandoReporte.value = true
-  cargandoGlobal.value = true
-  datosReporte.value = []
-  paginaActual.value = 1
-
-  try {
-    const params = {
-      anio: anioSeleccionado.value,
-      mes: mesSeleccionado.value
-    }
-
-    // NUEVO: Agregar filtro por departamento si está seleccionado
-    if (departamentoSeleccionado.value && departamentoSeleccionado.value.id) {
-      params.departamento_id = departamentoSeleccionado.value.id
-    }
-
-    console.log('📤 Solicitando datos del reporte con params:', params)
-
-    // Usar endpoint que devuelve JSON
-    const response = await apiLocal.get('/endpoints/horario-planificado-json', { 
-      params
-    })
-
-    console.log('✅ Datos del reporte recibidos:', response.data)
-    
-    // Asignar los datos reales del backend
-    datosReporte.value = response.data
-
-    mostrarAlerta('¡Éxito!', `Reporte de ${nombreMesActual.value} generado correctamente`, 'success')
-    
-  } catch (error) {
-    console.error('❌ Error generando reporte:', error)
-    console.error('Detalles del error:', {
-      status: error.response?.status,
-      statusText: error.response?.statusText,
-      data: error.response?.data,
-      url: error.config?.url
-    })
-    
-    const mensajeError = error.response?.data?.detail || error.message
-    mostrarAlerta('Error', `No se pudo generar el reporte: ${mensajeError}`, 'error')
-  } finally {
-    generandoReporte.value = false
-    cargandoGlobal.value = false
-  }
-}
-
-// Exportar Excel - DESCARGAR EXACTAMENTE LO QUE SE VE EN LA TABLA
-const exportarExcel = async () => {
-  if (datosReporte.value.length === 0) {
-    mostrarAlerta('Sin datos', 'No hay datos para exportar', 'warning')
-    return
-  }
-
-  exportandoExcel.value = true
-  cargandoGlobal.value = true
-
-  try {
-    const params = {
-      anio: anioSeleccionado.value,
-      mes: mesSeleccionado.value
-    }
-
-    // NUEVO: Agregar filtro por departamento si está seleccionado
-    if (departamentoSeleccionado.value && departamentoSeleccionado.value.id) {
-      params.departamento_id = departamentoSeleccionado.value.id
-    }
-
-    // NUEVO: Agregar filtros de búsqueda si existen
-    if (terminoBusqueda.value) {
-      params.busqueda = terminoBusqueda.value
-    }
-
-    console.log('📤 Exportando Excel con filtros aplicados:', params)
-
-    // Usar el endpoint que genera Excel con filtros
-    const response = await apiLocal.get('/endpoints/horario-planificado', { 
-      params,
-      responseType: 'blob'
-    })
-
-    // Crear y descargar el archivo
-    const url = window.URL.createObjectURL(new Blob([response.data]))
-    const link = document.createElement('a')
-    link.href = url
-    
-    let nombreArchivo = `reporte_horarios_${anioSeleccionado.value}_${mesSeleccionado.value.toString().padStart(2, '0')}`
-    
-    // Agregar información del departamento al nombre del archivo
-    if (departamentoSeleccionado.value) {
-      nombreArchivo += `_${departamentoSeleccionado.value.descripcion.replace(/\s+/g, '_')}`
-    }
-    
-    // Agregar información de búsqueda si existe
-    if (terminoBusqueda.value) {
-      nombreArchivo += `_busqueda_${terminoBusqueda.value.replace(/\s+/g, '_')}`
-    }
-    
-    nombreArchivo += '.xlsx'
-    
-    link.setAttribute('download', nombreArchivo)
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.URL.revokeObjectURL(url)
-
-    mostrarAlerta('¡Éxito!', 'Archivo Excel exportado correctamente con los filtros aplicados', 'success')
-    
-  } catch (error) {
-    console.error('Error exportando Excel:', error)
-    const mensajeError = error.response?.data?.detail || error.message
-    mostrarAlerta('Error', `No se pudo exportar el Excel: ${mensajeError}`, 'error')
-  } finally {
-    exportandoExcel.value = false
-    cargandoGlobal.value = false
-  }
-}
-
-const mostrarAlerta = (titulo, mensaje, tipo = 'success') => {
-  Swal.fire({
-    title: titulo,
-    text: mensaje,
-    icon: tipo,
-    confirmButtonText: 'Aceptar',
-    confirmButtonColor: '#3B82F6',
-    timer: tipo === 'success' ? 3000 : undefined,
-    timerProgressBar: tipo === 'success',
-  })
-}
-
-// CORRECCIÓN: Watchers mejorados
-watch([anioSeleccionado, mesSeleccionado], () => {
-  if (datosReporte.value.length > 0) {
-    datosReporte.value = []
-  }
-})
-
-watch(itemsPorPagina, () => {
-  paginaActual.value = 1
-})
-
-// CORRECCIÓN: Resetear paginación cuando cambia el término de búsqueda
-watch(terminoBusqueda, () => {
-  paginaActual.value = 1
-})
-
-// CORRECCIÓN: Resetear paginación cuando cambian los datos filtrados
-watch(datosFiltrados, () => {
-  // Si la página actual es mayor que el total de páginas, ir a la última página
-  if (paginaActual.value > totalPaginas.value) {
-    paginaActual.value = Math.max(1, totalPaginas.value)
-  }
-})
-
-// Inicialización
-onMounted(() => {
-  if (permisosUsuario.value.rol === 'ADMIN' || permisosUsuario.value.soloVerSuDepartamento) {
-    cargarDepartamentos()
-  }
-})
-
-</script>
 
 <style scoped>
 .loader-spinner {

@@ -162,11 +162,7 @@ onUnmounted(() => {
                 <Cog6ToothIcon class="w-4 h-4 mr-2" />
                 Configuración
               </a>
-              <a 
-                href="#" 
-                class="block px-4 py-2 text-sm text-blue-600 hover:bg-gray-50 flex items-center"
-                @click="verSesionesActivas"
-              >
+              <a  href="#"  class="block px-4 py-2 text-sm text-blue-600 hover:bg-gray-50 flex items-center"  @click="verSesionesActivas" >
                 <ShieldCheckIcon class="w-4 h-4 mr-2" />
                 Sesiones Activas
               </a>

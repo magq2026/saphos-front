@@ -30,10 +30,7 @@
             <span class="text-gray-400">👤</span>
           </div>
         </div>
-        <div v-if="cargandoEmpleados" class="mt-1 text-sm text-blue-600 flex items-center">
-          <div class="loader-spinner-tiny mr-1"></div>
-          Cargando empleados...
-        </div>
+        <div v-if="cargandoEmpleados" class="mt-1 text-sm text-blue-600 flex items-center"> <div class="loader-spinner-tiny mr-1"></div> Cargando empleados...</div>
       </div>
 
       <div class="col-span-1"> <!-- Mes -->
@@ -45,9 +42,7 @@
               :max="mesActual"
               class="h-8 w-full px-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 appearance-none bg-white"
             />
-            <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
-              <span class="text-gray-400">📅</span>
-            </div>
+            <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none"> <span class="text-gray-400">📅</span></div>
           </div>
       </div>
 
@@ -67,7 +62,7 @@
         </label>
       </div>
 
-      <div class="col-span-1 "> <!-- Botones de accion -->
+      <div class="col-span-1 ">
         <div>Acciones</div>
         <div class="flex justify-between gap-2">
           <button
@@ -443,7 +438,7 @@ const generarPreview = async () => {
     mostrarAlerta('¡Preview generado!', `Reporte de ${empleadoSeleccionado.value.nombre_completo} generado correctamente.`)
     
   } catch (error) {
-    console.error('Error generando preview:', error)
+    // console.error('Error generando preview:', error)
     mostrarAlerta('Error', 'No se pudo generar el preview: ' + (error.response?.data?.detail || error.message), 'error')
   } finally {
     generandoPreview.value = false
@@ -496,7 +491,7 @@ const exportarPDF = async () => {
     }
     
   } catch (error) {
-    console.error('Error generando PDF:', error)
+    // console.error('Error generando PDF:', error)
     mostrarAlerta('Error', 'No se pudo generar el PDF: ' + (error.response?.data?.detail || error.message), 'error')
   } finally {
     generandoPDF.value = false
@@ -515,7 +510,7 @@ const cargarEmpleados = async () => {
     const response = await apiLocal.get('/empleados-activos/')
     empleados.value = response.data
   } catch (error) {
-    console.error('Error al cargar empleados:', error)
+    // console.error('Error al cargar empleados:', error)
     mostrarAlerta('Error', 'No se pudieron cargar los empleados', 'error')
   } finally {
     cargandoEmpleados.value = false
