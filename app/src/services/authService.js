@@ -203,6 +203,26 @@ class AuthService {
   // ========== MÉTODOS EXCLUSIVOS LOGIN_SISTEMA ==========
   
   // Verificar permisos para un módulo
+  // async verificarPermisos(moduloCodigo) {
+  //   const token = localStorage.getItem('auth_token');
+  //   if (!token) {
+  //     return { tiene_permiso: false };
+  //   }
+    
+  //   try {
+  //     // Usar el nuevo endpoint de permisos_modulo
+  //     const response = await api.get(`/api/permisos_modulo/permisos/usuario/check`, {
+  //       params: { token, codigo: moduloCodigo }
+  //     });
+  //     return response.data;
+  //   } catch (error) {
+  //     console.error('❌ Error verificando permisos:', error);
+  //     return { tiene_permiso: false, error: error.message };
+  //   }
+  // }
+
+
+  // Verificar permisos para un módulo (CORREGIDO)
   async verificarPermisos(moduloCodigo) {
     const token = localStorage.getItem('auth_token');
     if (!token) {
@@ -210,8 +230,8 @@ class AuthService {
     }
     
     try {
-      // Usar el nuevo endpoint de permisos_modulo
-      const response = await api.get(`/api/permisos_modulo/permisos/usuario/check`, {
+      // CORREGIDO: Usar el endpoint correcto de permisos_sistema
+      const response = await api.get(`/api/permisos_sistema/usuario-permisos/check`, {
         params: { token, codigo: moduloCodigo }
       });
       return response.data;
@@ -221,7 +241,7 @@ class AuthService {
     }
   }
 
-  // Cargar permisos del usuario para el módulo seleccionado
+  // Cargar permisos del usuario para el módulo seleccionado (CORREGIDO)
   async cargarPermisosUsuario(moduloCodigo = null) {
     const token = localStorage.getItem('auth_token');
     if (!token) {
@@ -235,17 +255,16 @@ class AuthService {
         return { success: false, permisos: [] };
       }
 
-      // Usar el nuevo endpoint de permisos_modulo
-      const response = await api.get(`/api/permisos_modulo/permisos/usuario`, {
+      // CORREGIDO: Usar el endpoint correcto de permisos_sistema
+      const response = await api.get(`/api/permisos_sistema/usuario-permisos/`, {
         params: { token, modulo: modulo }
       });
 
       if (response.data.success && response.data.permisos) {
-        // Actualizar permisos en localStorage
         const userStr = localStorage.getItem('auth_user');
         if (userStr) {
           const user = JSON.parse(userStr);
-          user.permisos = response.data.permisos;
+          user.permisos = response.data.permisos; // Esto debe ser un array de objetos
           localStorage.setItem('auth_user', JSON.stringify(user));
         }
         return { success: true, permisos: response.data.permisos };
@@ -257,6 +276,12 @@ class AuthService {
       return { success: false, permisos: [], error: error.message };
     }
   }
+
+
+
+
+
+
 
   // Iniciar configuración TOTP
   async iniciarConfiguracionTOTP(cedula) {

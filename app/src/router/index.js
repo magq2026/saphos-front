@@ -278,22 +278,32 @@ const router = createRouter({
 
 // Función para verificar permisos
 
-// index.js - Función tienePermiso (MEJORADA)
+// index.js - Función tienePermiso PROFESIONAL
 function tienePermiso(permisoCodigo) {
   const user = JSON.parse(localStorage.getItem('auth_user') || localStorage.getItem('user') || '{}')
   const permisosUsuario = user.permisos || []
   const rol = user.rol_sistema || 'USER'
   
-  // ✅ SUPER_ADMIN tiene todos los permisos
+  // SUPER_ADMIN tiene todos los permisos
   if (rol === 'SUPER_ADMIN') return true
   
-  // ✅ ADMIN tiene acceso a todas las rutas de gestión del sistema
-  if (rol === 'ADMIN') {
-    return true
+  // ADMIN tiene todos los permisos del sistema
+  if (rol === 'ADMIN') return true
+  
+  // HOD tiene permisos de reportes y faltas de departamento
+  if (rol === 'HOD') {
+    const permisosHOD = ['REPORTES_VER', 'FALTAS_VER_DEPARTAMENTO', 'HORARIOS_VER_DEPARTAMENTO', 'SOLICITUDES_APROBAR']
+    if (permisosHOD.includes(permisoCodigo)) return true
   }
   
-  // Para otros roles: verificar permiso específico
-  return permisosUsuario.includes(permisoCodigo) || false
+  // SUPERVISOR tiene permisos de talento humano
+  if (rol === 'SUPERVISOR') {
+    const permisosSupervisor = ['REPORTES_VER', 'FALTAS_VER_TODAS', 'HORARIOS_VER_TODOS', 'USUARIOS_VER', 'USUARIOS_EDITAR']
+    if (permisosSupervisor.includes(permisoCodigo)) return true
+  }
+  
+  // Verificar en permisos específicos del usuario (array de objetos)
+  return permisosUsuario.some(p => p.codigo === permisoCodigo)
 }
 
 // Guard de rutas con verificación de permisos
