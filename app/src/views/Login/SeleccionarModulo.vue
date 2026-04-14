@@ -17,7 +17,7 @@
         </div>
       </div>
 
-      <!-- SELECCIÓN DE MÓDULO - SOLO SISTEMA Y TALENTO HUMANO -->
+      <!-- SELECCIÓN DE MÓDULO -->
       <h2 class="py-2 text-md font-bold mb-4 text-center border-b border-gray-300">
         Selecciona un Módulo
       </h2>
@@ -63,6 +63,7 @@
 <script>
 import Swal from 'sweetalert2'
 import { useToast } from 'vue-toastification'
+import authService from '@/services/authService'
 
 export default {
   name: 'SeleccionarModulo',
@@ -142,33 +143,59 @@ export default {
       }
     },
     
-    seleccionarModulo(modulo) {
+    async seleccionarModulo(modulo) {
       console.log('Seleccionando modulo:', modulo);
       localStorage.setItem('modulo_seleccionado', JSON.stringify(modulo));
       this.toast.success(`Accediendo a ${modulo.nombre}`);
-      setTimeout(() => {
+      
+      // Cargar permisos para el módulo seleccionado
+      try {
+        await this.cargarPermisosModulo(modulo);
         this.$router.push(modulo.ruta);
-      }, 500);
+      } catch (error) {
+        console.error('Error cargando permisos:', error);
+        this.toast.warning('Permisos no cargados, algunas funciones pueden no estar disponibles');
+        this.$router.push(modulo.ruta);
+      }
+    },
+
+    async cargarPermisosModulo(modulo) {
+      try {
+        console.log('Cargando permisos para módulo:', modulo.nombre);
+        
+        // CORREGIDO: Usar modulo.codigo en lugar de moduloCodigo
+        const response = await authService.verificarPermisos(modulo.codigo);
+        console.log('Verificar permisos response:', response);
+        
+        const resultado = await authService.cargarPermisosUsuario(modulo.codigo);
+        
+        if (resultado.success) {
+          console.log('Permisos cargados:', resultado.permisos);
+          this.toast.success('Permisos cargados correctamente');
+        } else {
+          console.warn('No se pudieron cargar permisos:', resultado.error);
+          this.toast.warning('No se pudieron cargar permisos del módulo');
+        }
+      } catch (error) {
+        console.error('Error cargando permisos:', error);
+        throw error;
+      }
     },
 
     async logout() {
-      try {
-        localStorage.removeItem('auth_user');
-        localStorage.removeItem('auth_token');
+      const result = await Swal.fire({
+        title: '¿Cerrar sesión?',
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Sí',
+        cancelButtonText: 'No'
+      });
+      
+      if (result.isConfirmed) {
+        await authService.logout();
         localStorage.removeItem('modulo_seleccionado');
-        
-        this.toast.success('Has cerrado sesion correctamente.');
-        
-        await Swal.fire({
-          title: 'Sesion Cerrada',
-          icon: 'success',
-          timer: 1500,
-          showConfirmButton: false
-        });
-        
         this.$router.push('/');
-      } catch (error) {
-        this.$router.push('/');
+        this.toast.success('Sesión cerrada');
       }
     }
   }

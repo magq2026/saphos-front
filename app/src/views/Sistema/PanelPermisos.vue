@@ -1,6 +1,6 @@
 ﻿<!-- src/views/Sistema/PanelPermisos.vue -->
 <template>
-  <div class="space-y-6">
+  <div class="space-y-6 mx-4">
     <!-- Header -->
     <div class="mb-6">
       <h1 class="text-2xl font-bold text-gray-800">Panel de Permisos</h1>
@@ -40,6 +40,11 @@
           <PermisosAsignacion />
         </div>
 
+        <!-- Permisos Por Empleado -->
+        <div v-if="activeTab === 'permisos_por_usuario'">
+          <PermisosPorUsuario />
+        </div>
+
         <!-- Auditoría Tab -->
         <div v-if="activeTab === 'auditoria'">
           <AuditoriaPanel />
@@ -58,6 +63,7 @@
 import { ref } from 'vue'
 import UsuariosPanel from '@/components/Sistema/PanelPermisos/UsuariosPanel.vue'
 import PermisosAsignacion from '@/components/Sistema/PanelPermisos/PermisosAsignacion.vue'
+import PermisosPorUsuario from '@/components/Sistema/PanelPermisos/PermisosPorUsuario.vue'
 import AuditoriaPanel from '@/components/Sistema/PanelPermisos/AuditoriaPanel.vue'
 import RolesPanel from '@/components/Sistema/PanelPermisos/RolesPanel.vue'
 
@@ -66,6 +72,7 @@ const activeTab = ref('usuarios')
 const tabs = [
   { id: 'usuarios', name: 'Usuarios', icon: 'fas fa-users' },
   { id: 'permisos', name: 'Permisos', icon: 'fas fa-key' },
+  { id: 'permisos_por_usuario', name: 'Permisos por Usuario', icon: 'fas fa-user-check' },
   { id: 'auditoria', name: 'Auditoría', icon: 'fas fa-history' },
   { id: 'roles', name: 'Roles', icon: 'fas fa-tags' }
 ]

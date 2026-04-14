@@ -3,29 +3,34 @@ import api from '@/services/apiLogin';
 
 class AuthService {
   constructor() {
-    // Usar V2 por defecto, pero permitir cambiar a V1
-    this.useV2 = localStorage.getItem('auth_version') !== 'v1';
-    this.v1Prefix = '/api/login/auth';
+    // Usar el nuevo endpoint login_sistema por defecto
+    this.useLoginSistema = localStorage.getItem('auth_version') !== 'legacy';
+    this.loginSistemaPrefix = '/api/login_sistema/auth';
+    this.legacyPrefix = '/api/login/auth';
     this.v2Prefix = '/api/auth/v2';
   }
 
   // Cambiar entre versiones (útil para pruebas)
   setVersion(version) {
-    this.useV2 = version === 'v2';
+    this.useLoginSistema = version === 'login_sistema';
     localStorage.setItem('auth_version', version);
     console.log(`🔐 AuthService usando versión: ${version.toUpperCase()}`);
   }
 
   getPrefix() {
-    return this.useV2 ? this.v2Prefix : this.v1Prefix;
+    if (this.useLoginSistema) {
+      return this.loginSistemaPrefix;
+    }
+    // Fallback a versión legacy
+    return this.legacyPrefix;
   }
 
   // Verificar si el empleado tiene acceso al módulo seleccionado
   async verificarAcceso(cedula, dgco_id) {
     try {
-      // Para V2, usamos el endpoint de solicitar-código como verificación
-      if (this.useV2) {
-        const response = await api.post(`${this.v2Prefix}/login/solicitar-codigo`, null, {
+      // Para login_sistema, usamos el endpoint de solicitar-código como verificación
+      if (this.useLoginSistema) {
+        const response = await api.post(`${this.loginSistemaPrefix}/login/solicitar-codigo`, null, {
           params: { cedula, dgco_id }
         });
         
@@ -40,7 +45,7 @@ class AuthService {
         return { success: false, mensaje: response.data.mensaje };
       }
       
-      // V1: endpoint original
+      // Versión legacy
       const response = await api.post('/api/login/auth/verificar-acceso', {
         cedula,
         dgco_id
@@ -70,7 +75,7 @@ class AuthService {
       
       // Guardar información de versión usada
       if (response.data.success) {
-        localStorage.setItem('auth_version_used', this.useV2 ? 'v2' : 'v1');
+        localStorage.setItem('auth_version_used', this.useLoginSistema ? 'login_sistema' : 'legacy');
       }
       
       return response.data;
@@ -99,7 +104,7 @@ class AuthService {
         // Guardar token y usuario
         localStorage.setItem('auth_token', response.data.token);
         localStorage.setItem('auth_user', JSON.stringify(response.data.user));
-        localStorage.setItem('auth_version', this.useV2 ? 'v2' : 'v1');
+        localStorage.setItem('auth_version', this.useLoginSistema ? 'login_sistema' : 'legacy');
       }
       
       return response.data;
@@ -123,8 +128,13 @@ class AuthService {
     }
     
     try {
-      const version = localStorage.getItem('auth_version') || 'v2';
-      const prefix = version === 'v2' ? this.v2Prefix : this.v1Prefix;
+      const version = localStorage.getItem('auth_version') || 'login_sistema';
+      let prefix;
+      if (version === 'login_sistema') {
+        prefix = this.loginSistemaPrefix;
+      } else {
+        prefix = this.legacyPrefix;
+      }
       const url = `${prefix}/sesion/verificar`;
       
       const response = await api.get(url, { params: { token: authToken } });
@@ -144,8 +154,13 @@ class AuthService {
     }
     
     try {
-      const version = localStorage.getItem('auth_version') || 'v2';
-      const prefix = version === 'v2' ? this.v2Prefix : this.v1Prefix;
+      const version = localStorage.getItem('auth_version') || 'login_sistema';
+      let prefix;
+      if (version === 'login_sistema') {
+        prefix = this.loginSistemaPrefix;
+      } else {
+        prefix = this.legacyPrefix;
+      }
       const url = `${prefix}/logout`;
       
       const response = await api.post(url, null, { params: { token } });
@@ -185,23 +200,20 @@ class AuthService {
     return !!token;
   }
 
-  // ========== MTODOS EXCLUSIVOS V2 ==========
+  // ========== MÉTODOS EXCLUSIVOS LOGIN_SISTEMA ==========
   
-  // Verificar permisos para un módulo (solo V2)
+  // Verificar permisos para un módulo
   async verificarPermisos(moduloCodigo) {
-    if (!this.useV2) {
-      // En V1, todos tienen acceso básico
-      return { tiene_permiso: true, rol: 'USER' };
-    }
-    
     const token = localStorage.getItem('auth_token');
     if (!token) {
       return { tiene_permiso: false };
     }
     
     try {
-      const url = `${this.v2Prefix}/permisos/${moduloCodigo}`;
-      const response = await api.get(url, { params: { token } });
+      // Usar el nuevo endpoint de permisos_modulo
+      const response = await api.get(`/api/permisos_modulo/permisos/usuario/check`, {
+        params: { token, codigo: moduloCodigo }
+      });
       return response.data;
     } catch (error) {
       console.error('❌ Error verificando permisos:', error);
@@ -209,14 +221,47 @@ class AuthService {
     }
   }
 
-  // Iniciar configuración TOTP (solo V2)
-  async iniciarConfiguracionTOTP(cedula) {
-    if (!this.useV2) {
-      return { success: false, mensaje: 'TOTP solo disponible en V2' };
+  // Cargar permisos del usuario para el módulo seleccionado
+  async cargarPermisosUsuario(moduloCodigo = null) {
+    const token = localStorage.getItem('auth_token');
+    if (!token) {
+      return { success: false, permisos: [] };
     }
-    
+
     try {
-      const url = `${this.v2Prefix}/totp/configurar/iniciar`;
+      const modulo = moduloCodigo || JSON.parse(localStorage.getItem('modulo_seleccionado') || '{}').codigo;
+      if (!modulo) {
+        console.warn('⚠️ No hay módulo seleccionado para cargar permisos');
+        return { success: false, permisos: [] };
+      }
+
+      // Usar el nuevo endpoint de permisos_modulo
+      const response = await api.get(`/api/permisos_modulo/permisos/usuario`, {
+        params: { token, modulo: modulo }
+      });
+
+      if (response.data.success && response.data.permisos) {
+        // Actualizar permisos en localStorage
+        const userStr = localStorage.getItem('auth_user');
+        if (userStr) {
+          const user = JSON.parse(userStr);
+          user.permisos = response.data.permisos;
+          localStorage.setItem('auth_user', JSON.stringify(user));
+        }
+        return { success: true, permisos: response.data.permisos };
+      }
+
+      return { success: false, permisos: [] };
+    } catch (error) {
+      console.error('❌ Error cargando permisos:', error);
+      return { success: false, permisos: [], error: error.message };
+    }
+  }
+
+  // Iniciar configuración TOTP
+  async iniciarConfiguracionTOTP(cedula) {
+    try {
+      const url = `${this.loginSistemaPrefix}/totp/configurar/iniciar`;
       const response = await api.post(url, null, { params: { cedula } });
       return response.data;
     } catch (error) {
@@ -225,14 +270,10 @@ class AuthService {
     }
   }
 
-  // Confirmar configuración TOTP (solo V2)
+  // Confirmar configuración TOTP
   async confirmarConfiguracionTOTP(cedula, codigo) {
-    if (!this.useV2) {
-      return { success: false, mensaje: 'TOTP solo disponible en V2' };
-    }
-    
     try {
-      const url = `${this.v2Prefix}/totp/configurar/confirmar`;
+      const url = `${this.loginSistemaPrefix}/totp/configurar/confirmar`;
       const response = await api.post(url, null, { params: { cedula, codigo } });
       return response.data;
     } catch (error) {
@@ -241,14 +282,10 @@ class AuthService {
     }
   }
 
-  // Verificar estado TOTP (solo V2)
+  // Verificar estado TOTP
   async verificarTOTPStatus(cedula) {
-    if (!this.useV2) {
-      return { configurado: false };
-    }
-    
     try {
-      const url = `${this.v2Prefix}/totp/status/${cedula}`;
+      const url = `${this.loginSistemaPrefix}/totp/status/${cedula}`;
       const response = await api.get(url);
       return response.data;
     } catch (error) {
@@ -257,14 +294,10 @@ class AuthService {
     }
   }
 
-  // Verificar TOTP para login (solo V2)
+  // Verificar TOTP para login
   async verificarTOTP(cedula, codigo, sessionCode) {
-    if (!this.useV2) {
-      return { success: false, mensaje: 'TOTP solo disponible en V2' };
-    }
-    
     try {
-      const url = `${this.v2Prefix}/login/verificar-totp`;
+      const url = `${this.loginSistemaPrefix}/login/verificar-totp`;
       const response = await api.post(url, null, { 
         params: { cedula, codigo_totp: codigo, session_code: sessionCode }
       });
